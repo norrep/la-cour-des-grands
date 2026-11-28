@@ -115,7 +115,7 @@ import { effacerIncrustations, jouerIncrust } from '../ui/incrust';
 import { prechargerVideos, videoEnMemoire } from '../videos';
 import { couchesPiscinePretes, poserDecorPiscine } from '../ui/decorPiscine';
 import { allerA } from '../ui/transitionScene';
-import { vibrer } from '../vibrations';
+import { vibrer, vibrerMotif } from '../vibrations';
 
 const RAYON_ILOT = 48;
 /** Haut de la cour, à défaut de cabane en haut (fiche de la cour). */
@@ -702,8 +702,81 @@ export class PartieScene extends Phaser.Scene {
       }
       const action = this.tuto !== null ? coupOrdiTuto(this.etat) : ordi.prochaineAction(this.etat);
       const deuxieme = action.type === 'choisir' && action.option.type === 'poser';
-      this.departToboggan = null;
-      if (!this.agir(() => this.ctrl.jouer(action), deuxieme)) this.rafraichir();
+      const jouer = (): void => {
+        if (this.ctrl.phase !== 'jeu' || !this.tourOrdi) return;
+        this.departToboggan = null;
+        if (!this.agir(() => this.ctrl.jouer(action), deuxieme)) this.rafraichir();
+      };
+      // L'élève posé arrive au bout d'une main invisible, comme celui du joueur (DX.10).
+      const pose =
+        action.type === 'envoyer'
+          ? { eleveId: action.eleveId, cible: action.cible }
+          : action.type === 'choisir' && action.option.type === 'poser'
+            ? { eleveId: action.option.eleveId, cible: action.option.cible }
+            : null;
+      const el = pose && this.etat.joueurs[ordi.bande].rang.find((x) => x.id === pose.eleveId);
+      if (this.animations && pose && el) this.ordiTientEleve(el, pose.cible, jouer);
+      else jouer();
+    });
+  }
+
+  /**
+   * L'ordi « tient » son élève (DX.10) : il sort de sa pioche en ballottant au bout d'une main
+   * invisible, hésite un instant au-dessus de la cour, puis va se poser sur l'îlot choisi. On
+   * voit ce que l'ordi joue avant que ça arrive.
+   */
+  private ordiTientEleve(el: Eleve, cible: string, suite: () => void): void {
+    const depart = positionLieu(this.cour, el.bande, 'portail');
+    const arrivee = this.pos(cible);
+    // Le doigt invisible : l'élève pend au-dessus, son milieu vise l'îlot (comme pour le joueur).
+    const doigt = { x: depart.x, y: depart.y + VISEE };
+    const fin = { x: arrivee.x, y: arrivee.y + VISEE };
+    // Point d'hésitation : un peu à côté de l'îlot, du côté d'où il vient.
+    const cote = depart.x < arrivee.x ? -1 : 1;
+    const hesite = { x: fin.x + cote * 55, y: fin.y - 45 };
+    const pantin = new PantinVisuel(this, el, doigt.x, doigt.y);
+    pantin.conteneur.setDepth(40);
+    const ombre = this.add
+      .ellipse(doigt.x + DECALAGE_OMBRE.x, doigt.y + DECALAGE_OMBRE.y, 84, 24, COULEURS.encre, 0.22)
+      .setDepth(39);
+    const suivre = (_t: number, delta: number): void => {
+      pantin.suivre(doigt.x, doigt.y, Math.min(delta, 50) / 1000);
+      ombre.setPosition(doigt.x + DECALAGE_OMBRE.x, doigt.y + DECALAGE_OMBRE.y);
+    };
+    this.events.on('update', suivre);
+    jouerSon('prise');
+    const finir = (): void => {
+      this.events.off('update', suivre);
+      pantin.destroy();
+      ombre.destroy();
+      suite();
+    };
+    this.tweenCinematique({
+      targets: doigt,
+      x: hesite.x,
+      y: hesite.y,
+      duration: 520,
+      ease: 'Sine.easeInOut',
+      onComplete: () => {
+        // Il hésite : un petit va-et-vient au-dessus de la cour, puis il se décide.
+        this.tweenCinematique({
+          targets: doigt,
+          x: hesite.x - cote * 14,
+          duration: 140,
+          yoyo: true,
+          ease: 'Sine.easeInOut',
+          onComplete: () => {
+            this.tweenCinematique({
+              targets: doigt,
+              x: fin.x,
+              y: fin.y,
+              duration: 240,
+              ease: 'Quad.easeIn',
+              onComplete: finir,
+            });
+          },
+        });
+      },
     });
   }
 
@@ -3308,6 +3381,25 @@ export class PartieScene extends Phaser.Scene {
         );
       if (!ok) {
         this.mainGuide?.setVisible(true);
+        // Lâché sur la cour, mais pas là : la carte fait « non-non » en revenant (DX.11). Ramené
+        // sur la main (on a changé d'avis), elle revient simplement.
+        const surLaCour = p.worldY < RANG.y - RANG.hauteurCarte / 2;
+        if (surLaCour && this.animations) {
+          vibrerMotif([15, 60, 15]);
+          const angle = carte.angle;
+          this.time.delayedCall(200, () => {
+            if (!carte.active) return;
+            this.tweens.add({
+              targets: carte,
+              angle: { from: angle - 9, to: angle + 9 },
+              duration: 70,
+              yoyo: true,
+              repeat: 2,
+              ease: 'Sine.easeInOut',
+              onComplete: () => carte.setAngle(angle),
+            });
+          });
+        }
         // Retour au rang : la carte revient en rebondissant.
         if (avecPantin) {
           carte.setPosition(p.worldX, p.worldY - HAUTEUR_PRISE / 2);

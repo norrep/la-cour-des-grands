@@ -45,3 +45,13 @@ export function vibrer(id: SonId): void {
     // Vibreur refusé (pas encore de toucher sur la page…) : rien.
   }
 }
+
+/** Fait vibrer selon un motif donné (hors des sons du jeu), si c'est permis et possible. */
+export function vibrerMotif(motif: number | number[]): void {
+  if (!actives || !vibreurDisponible()) return;
+  try {
+    navigator.vibrate(motif);
+  } catch {
+    // Vibreur refusé : rien.
+  }
+}
