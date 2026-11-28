@@ -267,6 +267,8 @@ Les 15 bruitages réalistes générés d'abord ont tous été refusés (Clément
 
 Deuxième série (13 sons × 2) : retenus le plaquage (v2), le grand frère (v1), « Tuuut ! » (v2) et « Passe le téléphone » (v1). Bouton, prise, pioche, toboggan, puni, éternuement, sonnerie et pendule sont à refaire ; la victoire n'est pas encore choisie. Ces sons gardent leur bip provisoire en attendant.
 
+Troisième source (28/11) : Clément a envoyé les packs Kenney « Interface Sounds » et « UI Audio » (licence CC0, libres pour un jeu publié), rangés dans `sons/kenney/` du projet. Retenus : bouton `click_003`, prise `drop_002`, appel des copains `maximize_001`, toboggan `maximize_008`, puni `error_007`, pendule `switch20`. L'éternuement, la sonnerie et la victoire n'ont rien d'adapté dans ces packs : ils gardent leur bip provisoire.
+
 ## Surveillants lisibles et vivants (27/11)
 
 ### DS.1 — Sur la cour, le surveillant est un médaillon
