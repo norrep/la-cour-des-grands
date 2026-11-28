@@ -10,7 +10,7 @@ import Phaser from 'phaser';
 
 type Facon = 'feuille' | 'fondu' | 'aucune';
 
-const DUREE: Record<Facon, number> = { feuille: 480, fondu: 250, aucune: 0 };
+const DUREE: Record<Facon, number> = { feuille: 560, fondu: 250, aucune: 0 };
 /** Au-delà, on lance quand même (scène lente à se construire, erreur…). */
 const ATTENTE_MAX = 4000;
 
@@ -66,25 +66,16 @@ function poser(image: HTMLImageElement, canevas: HTMLCanvasElement, devant: bool
   document.body.appendChild(image);
 }
 
-/** Anime de 0 à 1 ; le temps avance d'au plus 34 ms par image, pour ne rien sauter si ça rame. */
-function animer(duree: number, pas: (t: number) => void): Promise<void> {
-  return new Promise((fin) => {
-    let ecoule = 0;
-    let precedent = -1;
-    const image = (maintenant: number): void => {
-      if (precedent >= 0) ecoule += Math.min(34, maintenant - precedent);
-      precedent = maintenant;
-      const t = Math.min(1, ecoule / duree);
-      pas(t);
-      if (t < 1) requestAnimationFrame(image);
-      else fin();
-    };
-    requestAnimationFrame(image);
-  });
-}
-
-/** Part en douceur, file au milieu, se pose en douceur : on voit bien la feuille arriver. */
-const pose = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+/**
+ * La feuille : elle entre par la droite, penchée, pivote en se posant, dépasse à peine sa place
+ * puis se cale, comme une feuille qu'on fait glisser sur la table.
+ */
+const FEUILLE: Keyframe[] = [
+  { transform: 'translate(112%, 3%) rotate(10deg)', easing: 'cubic-bezier(0.22, 0.9, 0.3, 1)' },
+  { offset: 0.72, transform: 'translate(-1.2%, 0) rotate(-1.4deg)', easing: 'ease-in-out' },
+  { offset: 0.88, transform: 'translate(0.4%, 0) rotate(0.5deg)', easing: 'ease-out' },
+  { transform: 'translate(0, 0) rotate(0deg)' },
+];
 
 /**
  * Passe à l'écran `cle`. Un second appel pendant la transition est ignoré (un double toucher ne
@@ -111,7 +102,9 @@ export function allerA(scene: Phaser.Scene, cle: string, donnees?: object): void
     position: canevas.style.position,
     zIndex: canevas.style.zIndex,
     boxShadow: canevas.style.boxShadow,
+    transformOrigin: canevas.style.transformOrigin,
   };
+  let voile: HTMLDivElement | null = null;
   void photo(scene)
     .then(
       (img) =>
@@ -125,12 +118,28 @@ export function allerA(scene: Phaser.Scene, cle: string, donnees?: object): void
             if (f === 'feuille' && img) {
               Object.assign(canevas.style, {
                 position: 'relative',
-                zIndex: '1',
-                boxShadow: '-10px 0 0 rgba(29, 29, 27, 0.35)',
-                transform: 'translateX(105%) rotate(6deg)',
+                zIndex: '2',
+                boxShadow: '-6px 10px 28px rgba(29, 29, 27, 0.45)',
+                transform: FEUILLE[0]?.transform ?? '',
+                transformOrigin: '50% 100%',
               });
+              // L'ancien écran s'assombrit un peu sous la feuille qui arrive.
+              voile = document.createElement('div');
+              Object.assign(voile.style, {
+                position: 'fixed',
+                left: img.style.left,
+                top: img.style.top,
+                width: img.style.width,
+                height: img.style.height,
+                zIndex: '1',
+                background: '#1d1d1b',
+                opacity: '0',
+                pointerEvents: 'none',
+              });
+              document.body.appendChild(voile);
             }
-            pret();
+            // Deux images d'attente : les premières images d'un écran sont les plus lourdes.
+            requestAnimationFrame(() => requestAnimationFrame(() => pret()));
           });
           scene.scene.start(cle, donnees);
         }),
@@ -138,19 +147,32 @@ export function allerA(scene: Phaser.Scene, cle: string, donnees?: object): void
     .then(() => {
       const img = image;
       if (!img) return;
+      // Animations confiées au navigateur (Web Animations) : elles restent fluides même quand le
+      // jeu construit l'écran suivant au même moment.
       if (f === 'fondu') {
-        return animer(DUREE.fondu, (t) => {
-          img.style.opacity = String(1 - t);
-        });
+        return img
+          .animate([{ opacity: 1 }, { opacity: 0 }], {
+            duration: DUREE.fondu,
+            easing: 'ease-out',
+            fill: 'forwards',
+          })
+          .finished.then(() => undefined);
       }
-      return animer(DUREE.feuille, (t) => {
-        const v = pose(t);
-        canevas.style.transform = `translateX(${(1 - v) * 105}%) rotate(${(1 - v) * 6}deg)`;
+      voile?.animate([{ opacity: 0 }, { opacity: 0.35 }], {
+        duration: DUREE.feuille * 0.7,
+        easing: 'ease-out',
+        fill: 'forwards',
       });
+      return canevas
+        .animate(FEUILLE, { duration: DUREE.feuille, fill: 'forwards' })
+        .finished.then(() => undefined);
     })
+    .catch(() => undefined)
     .finally(() => {
+      for (const a of canevas.getAnimations()) a.cancel();
       Object.assign(canevas.style, styleAvant);
       (image as HTMLImageElement | null)?.remove();
+      (voile as HTMLDivElement | null)?.remove();
       bloc.remove();
       game.scale.updateBounds();
       enCours = false;
