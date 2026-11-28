@@ -261,6 +261,12 @@ Clément : « Lorsqu'un pouvoir ne demande pas de choix à l'utilisateur, appliq
 - Interprétation pour la Chouchou : s'il y a plusieurs élèves ou plusieurs îlots possibles, le choix reste à faire au doigt (c'est un vrai choix).
 - Réglage du moteur `pouvoirsAuto`, activé par le jeu (`Controleur`) ; les tests de règles et l'arène gardent la règle stricte (pouvoir facultatif). L'ordi joue avec le même réglage que l'écran.
 
+## DF.41 — Les sons passent en ton « dessin animé » (27/11)
+
+Les 15 bruitages réalistes générés d'abord ont tous été refusés (Clément : « je pense que l'on n'est pas parti dans la bonne direction »). Test de la direction dessin animé (boing, sifflet à coulisse, xylophone, klaxon) sur 3 moments : « poser un élève » (boing mou) et « ramasser un goûter » (sifflet qui monte + ding de xylophone) sont validés et branchés (`public/sons/`, `FICHIERS_SONS`, volumes égalisés). « Puni » est à refaire ; les autres sons gardent leur bip provisoire en attendant.
+
+Deuxième série (13 sons × 2) : retenus le plaquage (v2), le grand frère (v1), « Tuuut ! » (v2) et « Passe le téléphone » (v1). Bouton, prise, pioche, toboggan, puni, éternuement, sonnerie et pendule sont à refaire ; la victoire n'est pas encore choisie. Ces sons gardent leur bip provisoire en attendant.
+
 ## Surveillants lisibles et vivants (27/11)
 
 ### DS.1 — Sur la cour, le surveillant est un médaillon
