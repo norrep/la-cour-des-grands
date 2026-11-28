@@ -129,6 +129,8 @@ const ROLES_VIDEO: readonly RoleId[] = [
 ];
 /** Rôles signature filmés (DS.9), par tenue. */
 const SIGNATURES_VIDEO: Partial<Record<TenueId, RoleId[]>> = {
+  rouges: ['bagarreur'],
+  bleus: ['bagarreur'],
   aliens: ['teleporteur'],
   aliens2: ['teleporteur'],
 };
