@@ -1,34 +1,33 @@
 /**
- * Transitions entre les écrans (DX.2) : un « iris » de dessin animé. L'écran se referme en rond
- * sur le bouton touché, cerclé d'un trait d'encre tremblé et d'un liseré jaune, puis l'écran
- * suivant s'ouvre depuis le centre.
+ * Transitions entre les écrans (DX.2). Par défaut, « feuille qui glisse » : le nouvel écran arrive
+ * de côté comme une feuille de papier posée sur l'ancien, un peu de travers, puis se cale.
  *
- * Le rond est dessiné en SVG par-dessus le jeu (pas dans une scène Phaser) : il reste en place
- * pendant que la scène suivante se construit, sans aucun trou noir entre les deux.
+ * L'ancien écran est photographié et posé derrière le jeu ; c'est le jeu lui-même (le canevas)
+ * qui glisse par-dessus, déjà sur le nouvel écran. Autres façons, pour comparer :
+ * `?transition=fondu` (l'ancien écran s'efface) ou `?transition=aucune`.
  */
 import Phaser from 'phaser';
 
-const FERMETURE = 260;
-const PAUSE = 70;
-const OUVERTURE = 380;
-/** Au-delà, on ouvre quand même (scène lente à se construire, erreur…). */
+type Facon = 'feuille' | 'fondu' | 'aucune';
+
+const DUREE: Record<Facon, number> = { feuille: 480, fondu: 250, aucune: 0 };
+/** Au-delà, on lance quand même (scène lente à se construire, erreur…). */
 const ATTENTE_MAX = 4000;
-
-const FOND = '#2b2340';
-const ENCRE = '#1d1d1b';
-const JAUNE = '#ffd84d';
-const LISERE = 16;
-
-const SVG = 'http://www.w3.org/2000/svg';
 
 let enCours = false;
 
-interface Point {
-  x: number;
-  y: number;
+function facon(): Facon {
+  try {
+    const demandee = new URLSearchParams(location.search).get('transition');
+    if (demandee === 'fondu' || demandee === 'aucune' || demandee === 'feuille') return demandee;
+  } catch {
+    // Adresse illisible : la façon par défaut.
+  }
+  return 'feuille';
 }
 
 function sansAnimations(): boolean {
+  if (typeof document === 'undefined') return true;
   if ((window as unknown as { __sansAnimations?: boolean }).__sansAnimations) return true;
   try {
     return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -37,171 +36,123 @@ function sansAnimations(): boolean {
   }
 }
 
-/** Là où le doigt vient de toucher (en pixels de la page), sinon le centre de l'écran. */
-function pointDuDoigt(scene: Phaser.Scene): Point {
-  const ev = scene.input?.activePointer?.event as (MouseEvent & TouchEvent) | undefined;
-  const recent = ev && performance.now() - ev.timeStamp < 1000;
-  const toucher = ev?.changedTouches?.[0];
-  const x = toucher?.clientX ?? ev?.clientX;
-  const y = toucher?.clientY ?? ev?.clientY;
-  if (recent && x !== undefined && y !== undefined) return { x, y };
-  return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+/** La photo de l'écran actuel, posée exactement à la place du jeu. */
+function photo(scene: Phaser.Scene): Promise<HTMLImageElement | null> {
+  return new Promise((fin) => {
+    const garde = setTimeout(() => fin(null), 500);
+    try {
+      scene.game.renderer.snapshot((image) => {
+        clearTimeout(garde);
+        fin(image instanceof HTMLImageElement ? image : null);
+      });
+    } catch {
+      clearTimeout(garde);
+      fin(null);
+    }
+  });
 }
 
-/** Un rond au trait tremblé, comme tracé à la main (le trait « bout » un peu d'une image à l'autre). */
-function rond(c: Point, r: number, graine: number): string {
-  if (r <= 0) return '';
-  const n = 40;
-  let d = '';
-  for (let i = 0; i <= n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const k =
-      1 +
-      0.018 * Math.sin(a * 3 + graine) +
-      0.01 * Math.sin(a * 7 + graine * 1.7) +
-      0.006 * Math.sin(a * 13);
-    const ri = r * k + Math.min(3, r * 0.05) * Math.sin(a * 5 + graine * 2.3);
-    d += `${i === 0 ? 'M' : 'L'}${(c.x + Math.cos(a) * ri).toFixed(1)},${(c.y + Math.sin(a) * ri).toFixed(1)}`;
-  }
-  return d + 'Z';
+function poser(image: HTMLImageElement, canevas: HTMLCanvasElement, devant: boolean): void {
+  const r = canevas.getBoundingClientRect();
+  Object.assign(image.style, {
+    position: 'fixed',
+    left: `${r.left}px`,
+    top: `${r.top}px`,
+    width: `${r.width}px`,
+    height: `${r.height}px`,
+    zIndex: devant ? '1000' : '0',
+    pointerEvents: devant ? 'auto' : 'none',
+  });
+  document.body.appendChild(image);
 }
 
-class Iris {
-  private readonly svg: SVGSVGElement;
-  private readonly fond: SVGPathElement;
-  private readonly bande: SVGPathElement;
-  private readonly traitDedans: SVGPathElement;
-  private readonly traitDehors: SVGPathElement;
-
-  constructor() {
-    this.svg = document.createElementNS(SVG, 'svg');
-    Object.assign(this.svg.style, {
-      position: 'fixed',
-      inset: '0',
-      width: '100vw',
-      height: '100dvh',
-      zIndex: '1000',
-      pointerEvents: 'auto',
-      touchAction: 'none',
-    });
-    const chemin = (attrs: Record<string, string>): SVGPathElement => {
-      const p = document.createElementNS(SVG, 'path');
-      for (const [k, v] of Object.entries(attrs)) p.setAttribute(k, v);
-      this.svg.appendChild(p);
-      return p;
+/** Anime de 0 à 1 ; le temps avance d'au plus 34 ms par image, pour ne rien sauter si ça rame. */
+function animer(duree: number, pas: (t: number) => void): Promise<void> {
+  return new Promise((fin) => {
+    let ecoule = 0;
+    let precedent = -1;
+    const image = (maintenant: number): void => {
+      if (precedent >= 0) ecoule += Math.min(34, maintenant - precedent);
+      precedent = maintenant;
+      const t = Math.min(1, ecoule / duree);
+      pas(t);
+      if (t < 1) requestAnimationFrame(image);
+      else fin();
     };
-    this.bande = chemin({ fill: JAUNE, 'fill-rule': 'evenodd' });
-    this.fond = chemin({ fill: FOND, 'fill-rule': 'evenodd' });
-    const trait = { fill: 'none', stroke: ENCRE, 'stroke-linejoin': 'round' };
-    this.traitDedans = chemin({ ...trait, 'stroke-width': '6' });
-    this.traitDehors = chemin({ ...trait, 'stroke-width': '5' });
-    document.body.appendChild(this.svg);
-  }
-
-  dessiner(c: Point, r: number, graine: number): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    this.svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-    const tout = `M-50,-50H${w + 50}V${h + 50}H-50Z`;
-    const dedans = rond(c, r, graine);
-    const dehors = rond(c, r + LISERE, graine + 0.6);
-    this.bande.setAttribute('d', tout + dedans);
-    this.fond.setAttribute('d', tout + dehors);
-    this.traitDedans.setAttribute('d', dedans);
-    this.traitDehors.setAttribute('d', dehors);
-  }
-
-  /** Anime le rayon de `de` à `a`. */
-  animer(
-    c: Point,
-    de: number,
-    a: number,
-    duree: number,
-    ease: (t: number) => number,
-  ): Promise<void> {
-    return new Promise((fin) => {
-      // Le temps avance d'au plus 34 ms par image : si le téléphone rame (l'écran suivant se
-      // construit), l'iris ralentit au lieu de sauter d'un coup à la fin.
-      let ecoule = 0;
-      let precedent = -1;
-      const pas = (maintenant: number): void => {
-        if (precedent >= 0) ecoule += Math.min(34, maintenant - precedent);
-        precedent = maintenant;
-        const t = Math.min(1, ecoule / duree);
-        // Le trait « bout » : il change un peu toutes les 70 ms, comme un dessin animé image par image.
-        this.dessiner(c, de + (a - de) * ease(t), Math.floor(ecoule / 70));
-        if (t < 1) requestAnimationFrame(pas);
-        else fin();
-      };
-      requestAnimationFrame(pas);
-    });
-  }
-
-  retirer(): void {
-    this.svg.remove();
-  }
+    requestAnimationFrame(image);
+  });
 }
 
-/** Rayon qui découvre tout l'écran depuis `c`. */
-function rayonPlein(c: Point): number {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  return Math.hypot(Math.max(c.x, w - c.x), Math.max(c.y, h - c.y)) + LISERE + 20;
-}
-
-/** Part doucement, finit vite. */
-const entree = (t: number): number => t * t;
-const sortie = (t: number): number => 1 - Math.pow(1 - t, 3);
+/** Part en douceur, file au milieu, se pose en douceur : on voit bien la feuille arriver. */
+const pose = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 /**
- * Passe à l'écran `cle` avec l'iris. Un second appel pendant la transition est ignoré (un double
- * toucher ne lance plus deux fois la partie).
+ * Passe à l'écran `cle`. Un second appel pendant la transition est ignoré (un double toucher ne
+ * lance plus deux fois la partie).
  */
 export function allerA(scene: Phaser.Scene, cle: string, donnees?: object): void {
   if (enCours) return;
-  if (sansAnimations() || typeof document === 'undefined') {
+  const f = facon();
+  if (f === 'aucune' || sansAnimations()) {
     scene.scene.start(cle, donnees);
     return;
   }
   enCours = true;
-  const iris = new Iris();
-  const depart = pointDuDoigt(scene);
+  const game = scene.game;
+  const canevas = game.canvas;
   const manager = scene.scene.manager;
-  void iris
-    .animer(depart, rayonPlein(depart), 0, FERMETURE, entree)
-    .then(() => new Promise<void>((r) => setTimeout(r, PAUSE)))
+  // Plus aucun toucher pendant la transition.
+  const bloc = document.createElement('div');
+  Object.assign(bloc.style, { position: 'fixed', inset: '0', zIndex: '1001' });
+  document.body.appendChild(bloc);
+  let image: HTMLImageElement | null = null;
+  const styleAvant = {
+    transform: canevas.style.transform,
+    position: canevas.style.position,
+    zIndex: canevas.style.zIndex,
+    boxShadow: canevas.style.boxShadow,
+  };
+  void photo(scene)
     .then(
-      () =>
+      (img) =>
         new Promise<void>((pret) => {
-          const cible = manager.getScene(cle);
+          image = img;
+          if (img) poser(img, canevas, f === 'fondu');
           const garde = setTimeout(pret, ATTENTE_MAX);
-          cible?.events.once(Phaser.Scenes.Events.CREATE, () => {
+          manager.getScene(cle)?.events.once(Phaser.Scenes.Events.CREATE, () => {
             clearTimeout(garde);
-            // Une image de plus : le temps que la scène soit dessinée une première fois.
-            requestAnimationFrame(() => pret());
+            // Avant la première image du nouvel écran : la feuille attend hors de l'écran.
+            if (f === 'feuille' && img) {
+              Object.assign(canevas.style, {
+                position: 'relative',
+                zIndex: '1',
+                boxShadow: '-10px 0 0 rgba(29, 29, 27, 0.35)',
+                transform: 'translateX(105%) rotate(6deg)',
+              });
+            }
+            pret();
           });
           scene.scene.start(cle, donnees);
         }),
     )
     .then(() => {
-      const centre = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-      return iris.animer(centre, 0, rayonPlein(centre), OUVERTURE, sortie);
+      const img = image;
+      if (!img) return;
+      if (f === 'fondu') {
+        return animer(DUREE.fondu, (t) => {
+          img.style.opacity = String(1 - t);
+        });
+      }
+      return animer(DUREE.feuille, (t) => {
+        const v = pose(t);
+        canevas.style.transform = `translateX(${(1 - v) * 105}%) rotate(${(1 - v) * 6}deg)`;
+      });
     })
     .finally(() => {
-      iris.retirer();
+      Object.assign(canevas.style, styleAvant);
+      (image as HTMLImageElement | null)?.remove();
+      bloc.remove();
+      game.scale.updateBounds();
       enCours = false;
     });
-}
-
-/** Ouverture seule, au tout premier écran (après le chargement). */
-export function ouvrirEcran(): void {
-  if (sansAnimations() || typeof document === 'undefined' || enCours) return;
-  enCours = true;
-  const iris = new Iris();
-  const centre = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-  iris.dessiner(centre, 0, 0);
-  void iris.animer(centre, 0, rayonPlein(centre), OUVERTURE + 120, sortie).finally(() => {
-    iris.retirer();
-    enCours = false;
-  });
 }
