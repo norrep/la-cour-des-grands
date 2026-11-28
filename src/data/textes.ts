@@ -17,6 +17,8 @@ const ROLES: Record<RoleId, string> = {
   contagieux: 'Le Contagieux',
   delegue: 'Le Délégué',
   grand: 'Le Grand de CM2',
+  bagarreur: 'Le Bagarreur',
+  teleporteur: 'Le Téléporteur',
 };
 
 const ROLES_COURTS: Record<RoleId, string> = {
@@ -28,6 +30,8 @@ const ROLES_COURTS: Record<RoleId, string> = {
   contagieux: 'Contagieux',
   delegue: 'Délégué',
   grand: 'Grand',
+  bagarreur: 'Bagarreur',
+  teleporteur: 'Téléporteur',
 };
 
 const EQUIPEMENTS: Record<EquipementId, string> = {
@@ -43,16 +47,21 @@ const EQUIPEMENTS: Record<EquipementId, string> = {
 /** Pouvoir de chaque élève, en une ou deux phrases. */
 const POUVOIRS: Record<RoleId, string> = {
   petit:
-    'Joker : plaque n’importe qui, mais tout le monde le plaque. Jamais dans la cabane adverse.',
-  populaire: 'Arrive avec des copains : pioche 2 élèves.',
+    'Joker : plaque n’importe qui, et personne ne peut le plaquer. Jamais dans la cabane adverse.',
+  populaire: 'Arrive avec des copains : pioche 3 élèves.',
   chouchou: 'Appelle son grand frère : pose aussitôt un 2e élève de 5 ou plus.',
   rapporteuse: '« Madame, c’est lui ! » : un adversaire voisin est puni.',
-  fouine: 'Passe par les buissons : se pose même loin de ton chemin.',
+  fouine:
+    'Passe par les buissons : se pose même loin de ton chemin, et ramène alors un copain (pioche 1).',
   contagieux: 'Atchoum ! Un élève adverse au hasard rate son prochain tour.',
   get delegue(): string {
-    return `Mot d’excuse : ${surv.role} file 1 ou 2 goûters plus loin (au hasard).`;
+    return `Mot d’excuse : tu choisis le goûter où file ${surv.role}.`;
   },
   grand: 'Pas de pouvoir : c’est le plus fort.',
+  bagarreur:
+    '★ Rôle spécial des Écoliers. Bousculade : un adversaire voisin de 1 à 4 recule sur un îlot vide à côté de lui.',
+  teleporteur:
+    '★ Rôle spécial des Aliens. Téléportation : il se pose n’importe où sur un élève de ta bande, qui retourne dans ta main.',
 };
 
 /** Effet de chaque équipement spécial. */
@@ -116,6 +125,82 @@ export const TEXTES = {
     conseils: 'Conseils',
     sons: 'Sons',
     style: (nom: string) => `Style : ${nom}`,
+    reglages: 'Réglages',
+    reprendre: 'Reprendre ma partie',
+    fermer: 'Fermer',
+  },
+  /** Jouer en ligne avec un ami (DR.1–DR.8). */
+  enLigne: {
+    bouton: 'Avec un ami\nen ligne',
+    titre: 'Jouer avec un ami',
+    inviter: 'Inviter un ami',
+    jaiUnCode: 'J’ai un code',
+    reprendre: 'Reprendre ma partie',
+    retour: 'Retour',
+    connexion: 'On se connecte…',
+    ouverture: 'On ouvre la partie…',
+    arrivee: 'On rejoint ton ami…',
+    tonCode: 'Ton code',
+    consigneCode: 'Donne ce code à ton ami,\nou envoie-lui le lien.',
+    partager: 'Envoyer le lien',
+    copie: 'Lien copié !',
+    attente: 'On attend ton ami…',
+    annuler: 'Annuler',
+    saisie: 'Tape le code de ton ami',
+    rejoindre: 'Rejoindre',
+    codeFaux: 'Ce code a 6 lettres. Vérifie-le !',
+    messagePartage: (code: string) =>
+      `Viens jouer à La Cour des Grands avec moi ! Mon code : ${code}`,
+    titreInvite: 'Ton ami t’attend ! Ta bande ?',
+    tourAdverse: (nom?: string | null) => (nom ? `${nom} réfléchit…` : 'Ton ami réfléchit…'),
+    aToi: 'À toi de jouer !',
+    auTourAmi: (nom?: string | null) => (nom ? `Au tour de ${nom}` : 'Au tour de ton ami'),
+    envoi: 'C’est envoyé…',
+    temps: (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`,
+    gagnant: (moi: boolean, nom?: string | null) => (moi ? 'Ta bande' : (nom ?? 'Ton ami')),
+    raison: { abandon: 'gagne par abandon.', temps: 'gagne : le temps était écoulé.' },
+    /** Abandonner une partie en ligne (depuis l'aide « ? »). */
+    abandonner: 'Abandonner',
+    abandonnerSur: 'Sûr ? Ton ami gagne',
+    /** Pseudo et amis (DR.12). */
+    pseudoTitre: 'Comment tu t’appelles ?',
+    pseudoConsigne: 'Ton prénom ou un surnom : tes amis le verront.',
+    pseudoValider: 'C’est moi !',
+    bonjour: (pseudo: string) => `Salut ${pseudo} !`,
+    mesAmis: 'Mes amis',
+    tonCodeAmi: 'Ton code ami',
+    consigneCodeAmi:
+      'Donne-le à un ami pour qu’il t’ajoute.\nOn devient aussi amis en jouant ensemble.',
+    aucunAmi: 'Pas encore d’ami ici.\nJoue avec un ami ou tape son code ami.',
+    ajouterAmi: 'Ajouter un ami',
+    retirerSur: (pseudo: string) => `Retirer ${pseudo} ?`,
+    retire: (pseudo: string) => `${pseudo} n’est plus dans tes amis.`,
+    oui: 'Oui',
+    non: 'Non',
+    saisieAmi: 'Tape le code ami',
+    ajoute: (pseudo: string) => `${pseudo} est dans tes amis !`,
+    inviterAmi: 'Inviter',
+    changerPseudo: 'Changer de pseudo',
+    invitation: (pseudo: string) => `${pseudo} t’invite à jouer !`,
+    accepter: 'Jouer !',
+    attenteAmi: (pseudo: string) => `On attend ${pseudo}…`,
+    consigneInvite: (pseudo: string) =>
+      `${pseudo} voit ton invitation dans son menu.\nTu peux aussi lui donner le code.`,
+    erreurs: {
+      partie_introuvable: 'Aucune partie n’attend avec ce code.',
+      partie_pleine: 'Cette partie a déjà commencé.',
+      deja_dedans: 'C’est ta propre partie !',
+      pseudo_invalide: 'Un pseudo de 2 à 16 lettres.',
+      ami_introuvable: 'Aucun joueur n’a ce code ami.',
+      soi_meme: 'C’est ton propre code !',
+      pas_ami: 'Ce joueur n’est pas dans tes amis.',
+      finie: 'La partie est déjà terminée.',
+      reseau: 'Pas de réseau. On réessaie dès que ça revient.',
+      delai: 'Le serveur ne répond pas. Vérifie ta connexion et réessaie.',
+      connexion_fermee:
+        'Le jeu en ligne n’est pas encore ouvert (connexion sans compte désactivée).',
+      autre: 'Oups, le serveur n’a pas répondu. Réessaie.',
+    } as Record<string, string>,
   },
   /** Écran de choix avant la partie : la carte, puis l'équipe de chaque camp (DB.5). */
   choixPartie: {
@@ -123,15 +208,23 @@ export const TEXTES = {
     titreEquipe: 'Choisis ta bande',
     titreBas: 'Joueur 1 (en bas) : ta bande ?',
     titreHaut: 'Joueur 2 (en haut) : ta bande ?',
-    pris: 'Déjà prise',
+    pris: 'Aussi celle du joueur 1',
     retour: 'Retour',
     chargement: 'On prépare la cour…',
-    /** La variante de chaque carte en quelques mots, sous sa vignette. */
-    variante: {
-      'cour-premier-jour': 'Les bancs planques',
-      piscine: 'Le courant fait tourner le grand bain',
-      'camp-scout': 'Tyrolienne et échelle à sens unique',
+    /** La règle spéciale de chaque carte, en une phrase, sur sa carte de choix (DC.1). */
+    regle: {
+      'cour-premier-jour':
+        'Les deux bancs sont des planques : assis dessus, personne ne te touche.',
+      piscine: 'Le courant : à chaque tour, les bouées du grand bain tournent d’un cran.',
+      'camp-scout': 'Sens unique : la tyrolienne ne fait que descendre, l’échelle que monter.',
     } as Record<string, string>,
+    regleTitre: '★ Règle spéciale',
+    /** Sous le nom de la carte : qui surveille. */
+    avec: (nom: string) => `${nom} surveille`,
+    jouerIci: 'On joue ici !',
+    prendreBande: 'Je prends cette bande !',
+    /** Sous le nom de la bande : le Grand, le Petit… et toute la bande. */
+    toute: 'Toute la bande',
   },
   hud: {
     tourDe: (b: Bande) => `Au tour de la ${BANDES[b]}`,
@@ -142,6 +235,10 @@ export const TEXTES = {
     infirmerie: 'Infirmerie',
     rangVide: 'Ton rang est vide : appelle des copains !',
     ordiReflechit: 'L’ordi réfléchit…',
+    /** En solo, en haut de l'écran (au lieu du nom de la bande). */
+    tourOrdi: 'Au tour de l’ordi',
+    tonTour: 'À toi de jouer !',
+    aToi: 'À toi !',
     toucherCarte: 'Touche un élève : son pouvoir',
     consigneTour: 'Glisse un élève vers la cour, ou :',
     consigneSansPose: 'Aucune pose possible : appelle des copains.',
@@ -149,22 +246,26 @@ export const TEXTES = {
   },
   boutons: {
     appeler: (n: number) => (n > 1 ? `Appeler ${n} copains` : 'Appeler 1 copain'),
+    /** Le rond jaune au-dessus de la main (DL.8) : « +2 / copains ». */
+    appelerBas: (n: number) => (n > 1 ? 'copains' : 'copain'),
     passer: 'Passer',
     motExcuse: 'Mot d’excuse !',
     piocher: 'Piocher',
     infirmerie: 'Éternuer',
     rejouer: 'Rejouer',
+    revanche: 'Revanche !',
     accueil: 'Accueil',
     pret: (b: Bande) => `Je suis la ${BANDES[b]}`,
   },
   choix: {
-    populaire: 'Populaire : touche ta pioche pour faire venir 2 copains.',
+    populaire: 'Populaire : touche ta pioche pour faire venir 3 copains.',
+    fouine: 'Fouine : touche ta pioche pour ramener 1 copain.',
     chouchou: 'Chouchou : glisse un 2e élève de 5 ou plus (cartes claires).',
     rapporteuse: 'Rapporteuse : touche l’adversaire qui tremble pour le faire punir.',
     contagieux:
       'Contagieux : touche la pioche d’en face, un adversaire au hasard rate son prochain tour.',
     get delegue(): string {
-      return `Délégué : touche ${surv.nom} pour qu’${surv.il} file 1 ou 2 goûters plus loin, ou passe.`;
+      return `Délégué : touche le goûter où envoyer ${surv.nom}, ou passe.`;
     },
     banc: '★ Banc : ton élève est planqué, personne ne peut plus le toucher.',
     cabanePerchee: '★ Cabane perchée : touche ta pioche pour piocher 1 élève.',
@@ -172,6 +273,8 @@ export const TEXTES = {
     buts: '★ Buts : touche l’adversaire (1 ou 2) à punir.',
     tobogganDepart: '★ Toboggan : touche l’adversaire à faire glisser.',
     tobogganArrivee: '★ Toboggan : touche l’îlot d’arrivée.',
+    bagarreurDepart: 'Bagarreur : touche l’adversaire à bousculer, ou passe.',
+    bagarreurArrivee: 'Bagarreur : touche l’îlot vide où il recule.',
     bulle: 'Pouvoir !',
   },
   fiche: {
@@ -183,6 +286,7 @@ export const TEXTES = {
     ilotVide: 'Îlot vide.',
     titreIlot: 'Un îlot',
     pile: (lignes: string[]) => `Pile, du dessus au dessous : ${lignes.join(', ')}.`,
+    pileTitre: (n: number) => `Pile de ${n} : seul le dessus joue`,
     elevePile: (role: RoleId, b: Bande, valeur: number | null) =>
       `${ROLES_COURTS[role]} ${equipeDe(b).court} (${valeur === null ? 'J' : valeur})`,
     get garde(): string {
@@ -199,8 +303,6 @@ export const TEXTES = {
   region: (points: number, noms: string[]) =>
     `Occupe ${noms.join(', ')} (tous à la fois) pour le ramasser : +${points} goûter${points > 1 ? 's' : ''}.`,
   regionTitre: (nom: string, points: number) => `${nom} (+${points})`,
-  regionPrise: (b: Bande, points: number) =>
-    `Déjà ramassé par la ${BANDES[b]} (+${points}). Il n’y a plus rien à prendre ici.`,
   cinematiques: {
     cpe: { titre: 'Puni !', sous: 'Dénoncé par la Rapporteuse…' },
     infirmerie: { titre: 'Atchoum !', sous: 'Un élève file à l’infirmerie.' },
@@ -213,6 +315,9 @@ export const TEXTES = {
     get delegue(): { titre: string; sous: string } {
       return { titre: 'Mot d’excuse !', sous: `Le Délégué déplace ${surv.role}.` };
     },
+    fouine: { titre: 'Par les buissons !', sous: 'La Fouine se faufile où elle veut.' },
+    petit: { titre: 'Prise de catch !', sous: 'Le Petit de maternelle plaque tout le monde.' },
+    populaire: { titre: 'Les copains arrivent !', sous: 'La Populaire fait venir 3 élèves.' },
     gouter: (b: Bande, nom: string, n: number) => ({
       titre: 'Miam !',
       sous: `La ${BANDES[b]} ramasse ${nom.charAt(0).toLowerCase()}${nom.slice(1)} (+${n}).`,
@@ -239,7 +344,8 @@ export const TEXTES = {
     but: 'Deux façons de gagner : entrer dans la cabane adverse, ou ramasser 3 goûters en entourant les friandises de la cour.',
     glisser:
       'Glisse un élève de ton rang vers la cour. Il ne peut aller que sur un îlot touchant ta cabane ou ton chemin.',
-    appeler: '« Appeler des copains » pioche 2 élèves. Ton tour s’arrête là.',
+    appeler:
+      'Le rond jaune « +2 copains », au-dessus de ta main, fait venir 2 élèves. Ton tour s’arrête là.',
     chemin:
       'Le trait de couleur, c’est ton chemin depuis ta cabane. Tu peux poser sur tout îlot qui touche ce chemin.',
     plaquer:
@@ -247,7 +353,7 @@ export const TEXTES = {
     pouvoir:
       'Cet élève a un pouvoir en arrivant : touche sa cible sur la cour (elle clignote en jaune).',
     get surveillante(): string {
-      return `${surv.Role} garde un goûter (rond lilas) : personne ne peut le ramasser tant qu’${surv.il} est là. Après chaque tour complet, ${surv.il} passe au goûter suivant.`;
+      return `${surv.Role} garde un goûter (rond pointillé jaune et bleu) : personne ne peut le ramasser tant qu’${surv.il} est là. Après chaque tour complet, ${surv.il} passe au goûter suivant.`;
     },
     zones:
       'Les friandises +1 / +2 sont des goûters : occupe tous les îlots autour pour les ramasser. Touche une friandise pour voir lesquels.',
@@ -262,7 +368,7 @@ export const TEXTES = {
       return [
         `Rond = ${equipeDe('rouge').bande}, carré = ${equipeDe('bleu').bande}.`,
         'Petits badges à gauche d’un îlot = élèves plaqués dessous ; « ×3 » = hauteur de la pile.',
-        `Rond lilas autour d’un goûter = ${surv.role} le garde : personne ne le ramasse. ${surv.Il} change de goûter après chaque tour. Touche-${surv.il === 'il' ? 'le' : 'la'} pour le détail.`,
+        `Rond pointillé jaune et bleu autour d’un goûter = ${surv.role} le garde : personne ne le ramasse. ${surv.Il} change de goûter après chaque tour. Touche-${surv.il === 'il' ? 'le' : 'la'} pour le détail.`,
         'Trait épais de la couleur d’une bande = son chemin depuis sa cabane : elle pose autour.',
         'Friandises +1 / +2 = goûters : touche-les pour voir quels îlots occuper.',
       ];
@@ -280,7 +386,7 @@ export const TEXTES = {
     bulles: {
       cabane: 'Pose un élève dans la cabane d’en face : gagné !',
       gouter: (seuil: number) =>
-        `Entoure un goûter d’élèves pour le ramasser. ${seuil} bons points : gagné !`,
+        `Entoure un goûter d’élèves pour le ramasser. ${seuil} goûters : gagné !`,
       banc: '★ Le banc est une planque : là, personne ne peut te toucher.',
       get josiane(): string {
         return `${surv.nom} garde ce goûter. ${surv.Il} bouge à chaque tour.`;
@@ -295,9 +401,9 @@ export const TEXTES = {
       },
       piscine: {
         contexte:
-          'Sortie piscine ! Deux bandes se disputent les goûters du bord et du grand bain sous l’œil de Monsieur Yvon.',
+          'Sortie piscine ! Deux bandes se disputent les quatre coins et le grand bain sous l’œil de Monsieur Yvon.',
         regle:
-          'Le courant : après chaque tour complet, les quatre bouées du grand bain tournent d’un cran, avec tout ce qu’il y a dessus.',
+          'Le courant : après chaque tour complet, les quatre bouées du grand bain tournent d’un cran, avec tout ce qu’il y a dessus. Chaque coin se fait et se défait avec elles. Deux lignes d’eau font raccourci : des douches au canard, et du bord au matelas.',
       },
       'camp-scout': {
         contexte:
@@ -309,6 +415,9 @@ export const TEXTES = {
   },
   passe: {
     bientot: (b: Bande) => `À la ${BANDES[b]} de jouer…`,
+    /** En solo, juste après un coup. */
+    bientotOrdi: 'À l’ordi de jouer…',
+    bientotToi: 'À toi de jouer…',
     titre: 'Passe le téléphone',
     a: (b: Bande) => `à la ${BANDES[b]}`,
     cache: 'Ne regarde pas le rang de l’adversaire !',
@@ -321,9 +430,15 @@ export const TEXTES = {
     gagnantSolo: (ordi: boolean) => (ordi ? 'L’ordi' : 'Ta bande'),
     raison: (r: RaisonFin) => RAISONS[r],
     score: (rouge: number, bleu: number) =>
-      // Le nom de l'équipe sans « Les » : « Rouges 4, Vers de terre 1 » (pas « ver 1 »).
+      // Le nom de l'équipe sans « Les » : « Écoliers 4, Vers de terre 1 » (pas « ver 1 »).
       `Goûters : ${equipeDe('rouge').nom.replace(/^Les /, '')} ${rouge}, ${equipeDe('bleu').nom.replace(/^Les /, '')} ${bleu}`,
     tours: (n: number) => `Partie en ${n} tours`,
+    /** Le cri de manga de la transition de victoire (DW.1). */
+    cri: {
+      cabane: 'CABANE PRISE !',
+      bonsPoints: 'GOÛTERS DÉVALISÉS !',
+      sonnerie: 'DRIIIIING !',
+    } as Record<RaisonFin, string>,
   },
   get surveillante(): string {
     return surv.nom;
@@ -343,7 +458,10 @@ export const TEXTES = {
     texteCouloir: (n: number) =>
       n === 0
         ? 'La pioche est vide : on ne peut plus appeler de copains.'
-        : `${n} copain${n > 1 ? 's attendent' : ' attend'} dans la pioche. « Appeler des copains » en fait venir 2 dans le rang.`,
+        : `${n} copain${n > 1 ? 's attendent' : ' attend'} dans la pioche. Le rond jaune « +2 copains », au-dessus de ta main, en fait venir 2.`,
+    punisPioche: (n: number) => `${n} puni${n > 1 ? 's' : ''}`,
+    textePunisPioche: (n: number) =>
+      `${n} élève${n > 1 ? 's ont été punis' : ' a été puni'} : ${n > 1 ? 'ils sont sortis' : 'il est sorti'} du jeu.`,
     ficheCpe: (b: Bande) => `Les punis (${BANDES[b]})`,
     texteCpe: (n: number) =>
       n === 0
@@ -374,9 +492,11 @@ export const TEXTES = {
       return `${surv.Role} poursuit sa ronde.`;
     },
     courant: 'Le courant fait tourner le grand bain d’un cran.',
-    rappel: (b: Bande) => `${BANDES_TITRE[b]} rappelle un élève dans son rang.`,
+    rappel: (b: Bande) =>
+      `Bzzzt ! Le Téléporteur (${BANDES[b]}) prend la place d’un copain, qui revient dans la main.`,
     repechage: (b: Bande) => `${BANDES_TITRE[b]} fait revenir un élève puni.`,
     glissade: (role: RoleId) => `${ROLES[role]} glisse sur le toboggan !`,
+    bousculade: (role: RoleId) => `Bousculade ! ${ROLES[role]} recule d’un îlot.`,
     passe: (b: Bande) => `${BANDES_TITRE[b]} renonce à son pouvoir.`,
     region: (b: Bande, nom: string, n: number) =>
       `${BANDES_TITRE[b]} ramasse ${nom.charAt(0).toLowerCase()}${nom.slice(1)} : +${n} !`,

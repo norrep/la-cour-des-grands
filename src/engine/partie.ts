@@ -3,9 +3,12 @@ import { graineVersEtat, melanger, tirerEntier } from './rng';
 import {
   ABSENTS_A_L_APPEL,
   EXEMPLAIRES_PAR_ROLE,
+  PIOCHE_POPULAIRE,
   RANG_DEPART_PREMIER,
   RANG_DEPART_SECOND,
   ROLES,
+  SIGNATURES,
+  VALEUR_MAX_BOUSCULE,
   TAILLE_RANG,
   VALEUR_MIN_CHOUCHOU,
   estJoker,
@@ -39,11 +42,14 @@ export function adversaire(bande: Bande): Bande {
 // Mise en place
 // ---------------------------------------------------------------------------
 
-function creerBande(bande: Bande): Eleve[] {
+/** Les 24 élèves d'une bande ; le rôle signature de son clan prend la place de celui qu'il remplace. */
+function creerBande(bande: Bande, signature?: RoleId): Eleve[] {
+  const remplace = signature ? SIGNATURES[signature]?.remplace : undefined;
   const eleves: Eleve[] = [];
   for (const r of ROLES) {
+    const role = signature && r.id === remplace ? signature : r.id;
     for (let n = 1; n <= EXEMPLAIRES_PAR_ROLE; n++) {
-      eleves.push({ id: `${bande}-${r.id}-${n}`, bande, role: r.id });
+      eleves.push({ id: `${bande}-${role}-${n}`, bande, role });
     }
   }
   return eleves;
@@ -54,7 +60,7 @@ export function creerPartie(cour: Cour, options: OptionsPartie): EtatPartie {
   let rng = graineVersEtat(options.graine);
   const joueurs = {} as Record<Bande, Joueur>;
   for (const bande of BANDES) {
-    const [melange, suivant] = melanger(creerBande(bande), rng);
+    const [melange, suivant] = melanger(creerBande(bande, options.signatures?.[bande]), rng);
     rng = suivant;
     joueurs[bande] = {
       absents: melange.slice(0, ABSENTS_A_L_APPEL),
@@ -86,6 +92,7 @@ export function creerPartie(cour: Cour, options: OptionsPartie): EtatPartie {
   return {
     cour,
     equipements: options.equipements ?? true,
+    pouvoirsAuto: options.pouvoirsAuto ?? false,
     rng,
     joueurs,
     piles,
@@ -244,9 +251,14 @@ export function posePossible(
   const dessus = sommet(e, cible);
   if (dessus && dessus.bande !== bande) {
     if (estPlanque(e, cible)) return false;
+    // Le Petit est intouchable : personne ne peut le recouvrir.
+    if (dessus.role === 'petit') return false;
     if (!peutRecouvrir(eleve, dessus)) return false;
   }
   if (eleve.role === 'fouine') return true;
+  // Téléportation (DS.3) : n'importe où sur la cour, sur un élève de sa bande, qui lui laisse sa
+  // place et retourne dans la main.
+  if (eleve.role === 'teleporteur' && dessus?.bande === bande) return true;
   return relie();
 }
 
@@ -294,7 +306,7 @@ export function optionsEffet(e: EtatPartie, effet: Effet): Option[] {
   if (effet.type === 'pouvoir') {
     switch (effet.role) {
       case 'populaire':
-        return nombreAPiocher(moi, 2) > 0 ? [{ type: 'piocher' }] : [];
+        return nombreAPiocher(moi, PIOCHE_POPULAIRE) > 0 ? [{ type: 'piocher' }] : [];
       case 'chouchou': {
         const options: Option[] = [];
         const connectes = noeudsConnectes(e, bande);
@@ -317,8 +329,36 @@ export function optionsEffet(e: EtatPartie, effet: Effet): Option[] {
         const j = e.joueurs[adv];
         return j.rang.some((el) => !j.infirmerie.includes(el.id)) ? [{ type: 'infirmerie' }] : [];
       }
-      case 'delegue':
-        return e.cour.ronde.length > 1 ? [{ type: 'surveillante' }] : [];
+      case 'delegue': {
+        // Le joueur choisit le goûter où va la surveillante (une option par goûter de sa ronde).
+        if (e.cour.ronde.length <= 1) return [];
+        const vus = new Set<number>([e.cour.ronde[e.surveillante] as number]);
+        const opts: Option[] = [];
+        e.cour.ronde.forEach((region, position) => {
+          if (vus.has(region)) return;
+          vus.add(region);
+          opts.push({ type: 'surveillante', position });
+        });
+        return opts;
+      }
+      case 'bagarreur': {
+        // Bousculade (DS.2) : un adversaire voisin plus faible recule sur un îlot vide voisin de
+        // lui. Ni le Petit (intouchable) ni un planqué ; jamais sur l'îlot du Bagarreur.
+        const opts: Option[] = [];
+        for (const depart of ilotsVoisins(cour, effet.ilot)) {
+          if (!adverseVisible(depart)) continue;
+          const v = valeur((sommet(e, depart) as Eleve).role);
+          if (v === null || v > VALEUR_MAX_BOUSCULE) continue;
+          for (const arrivee of ilotsVoisins(cour, depart)) {
+            if (arrivee === effet.ilot || (e.piles[arrivee]?.length ?? 0) > 0) continue;
+            opts.push({ type: 'glisser', depart, arrivee });
+          }
+        }
+        return opts;
+      }
+      case 'fouine':
+        // Passée par les buissons (hors du chemin), la Fouine ramène un copain.
+        return effet.horsChemin && nombreAPiocher(moi, 1) > 0 ? [{ type: 'piocher' }] : [];
       default:
         // Petit de maternelle, Fouine (pouvoir appliqué à la pose), Grand de CM2.
         return [];
@@ -404,7 +444,7 @@ function memeOption(a: Option, b: Option): boolean {
     case 'cpe':
       return b.type === 'cpe' && a.ilot === b.ilot;
     case 'surveillante':
-      return b.type === 'surveillante';
+      return b.type === 'surveillante' && a.position === b.position;
     case 'rappeler':
       return b.type === 'rappeler' && a.ilot === b.ilot;
     case 'repecher':
@@ -493,6 +533,8 @@ function terminer(e: EtatPartie, gagnant: Bande, raison: RaisonFin): void {
 
 /** Pose un élève (règles déjà vérifiées) et empile ses effets. */
 function poser(e: EtatPartie, bande: Bande, eleve: Eleve, cible: string): void {
+  // Avant la pose : la Fouine est-elle passée par les buissons (hors du chemin) ?
+  const horsChemin = eleve.role === 'fouine' && !noeudsConnectes(e, bande).has(cible);
   const j = e.joueurs[bande];
   j.rang = j.rang.filter((el) => el.id !== eleve.id);
   const noeud = e.cour.noeuds[cible];
@@ -504,6 +546,12 @@ function poser(e: EtatPartie, bande: Bande, eleve: Eleve, cible: string): void {
   }
 
   const dessous = sommet(e, cible);
+  if (eleve.role === 'teleporteur' && dessous?.bande === bande) {
+    // Téléportation (DS.3) : le copain déjà en place retourne dans la main.
+    (e.piles[cible] as Eleve[]).pop();
+    j.rang.push(dessous);
+    noter(e, { type: 'rappel', tour: e.tour, bande, eleveId: dessous.id, ilot: cible });
+  }
   (e.piles[cible] as Eleve[]).push(eleve);
   noter(e, {
     type: 'pose',
@@ -525,7 +573,13 @@ function poser(e: EtatPartie, bande: Bande, eleve: Eleve, cible: string): void {
     e.effets.push({ type: 'equipement', equipement, ilot: cible, eleveId: eleve.id });
   }
   if (equipement !== 'bancMaitresses') {
-    e.effets.push({ type: 'pouvoir', role: eleve.role, ilot: cible, eleveId: eleve.id });
+    e.effets.push({
+      type: 'pouvoir',
+      role: eleve.role,
+      ilot: cible,
+      eleveId: eleve.id,
+      ...(horsChemin ? { horsChemin } : {}),
+    });
   }
 }
 
@@ -549,7 +603,7 @@ function appliquerOption(e: EtatPartie, effet: Effet, option: Option): void {
   const source = sourceEffet(effet);
   switch (option.type) {
     case 'piocher': {
-      const n = nombreAPiocher(moi, source === 'populaire' ? 2 : 1);
+      const n = nombreAPiocher(moi, source === 'populaire' ? PIOCHE_POPULAIRE : 1);
       piocher(e, bande, n);
       noter(e, { type: 'pioche', tour: e.tour, bande, nombre: n, source });
       break;
@@ -574,9 +628,8 @@ function appliquerOption(e: EtatPartie, effet: Effet, option: Option): void {
       break;
     }
     case 'surveillante': {
-      const [i, suivant] = tirerEntier(e.rng, 2);
-      e.rng = suivant;
-      deplacerSurveillante(e, i + 1, true);
+      const n = e.cour.ronde.length;
+      deplacerSurveillante(e, (((option.position - e.surveillante) % n) + n) % n, true);
       break;
     }
     case 'rappeler': {
@@ -603,6 +656,7 @@ function appliquerOption(e: EtatPartie, effet: Effet, option: Option): void {
         role: eleve.role,
         depart: option.depart,
         arrivee: option.arrivee,
+        ...(source === 'bagarreur' ? { par: 'bagarreur' as const } : {}),
       });
       verifierRegions(e);
       break;
@@ -658,11 +712,54 @@ function verifierRegions(e: EtatPartie): void {
   }
 }
 
+/** Clé d'une option : deux élèves du même rôle envoyés au même endroit reviennent au même. */
+function cleOption(e: EtatPartie, o: Option): string {
+  const moi = e.joueurs[e.courant];
+  const role = (id: string) =>
+    (moi.rang.find((el) => el.id === id) ?? moi.cpe.find((el) => el.id === id))?.role ?? id;
+  switch (o.type) {
+    case 'poser':
+      return `poser:${role(o.eleveId)}:${o.cible}`;
+    case 'repecher':
+      return `repecher:${role(o.eleveId)}`;
+    case 'cpe':
+    case 'rappeler':
+      return `${o.type}:${o.ilot}`;
+    case 'glisser':
+      return `glisser:${o.depart}:${o.arrivee}`;
+    default:
+      return o.type;
+  }
+}
+
+/** Pouvoirs facultatifs : on peut les garder (« Passer »), même avec une seule option. */
+export function pouvoirFacultatif(effet: Effet): boolean {
+  return effet.type === 'pouvoir' && (effet.role === 'delegue' || effet.role === 'bagarreur');
+}
+
+/**
+ * Le joueur n'a rien à décider : toutes les options reviennent au même. Seul le mot d'excuse
+ * du Délégué reste un vrai choix, car on peut le garder (« Passer », DF.8).
+ */
+export function choixUnique(e: EtatPartie, effet: Effet, options: readonly Option[]): boolean {
+  if (pouvoirFacultatif(effet)) return false;
+  const premiere = options[0];
+  if (!premiere) return false;
+  const cle = cleOption(e, premiere);
+  return options.every((o) => cleOption(e, o) === cle);
+}
+
 /** Résout les effets en attente jusqu'à ce qu'un choix soit nécessaire, puis termine le tour. */
 function resoudre(e: EtatPartie): void {
   while (!e.fin && e.effets.length > 0) {
     const effet = e.effets[e.effets.length - 1] as Effet;
     const options = optionsEffet(e, effet);
+    if (e.pouvoirsAuto && options.length > 0 && choixUnique(e, effet, options)) {
+      // Rien à choisir : le pouvoir s'applique tout seul (demande de Clément, DF.40).
+      e.effets.pop();
+      appliquerOption(e, effet, options[0] as Option);
+      continue;
+    }
     if (options.length > 0) {
       e.attente = { effet, options };
       return;
@@ -693,7 +790,12 @@ function finirTour(e: EtatPartie): void {
     const autre = adversaire(suivant);
     const ptsSuivant = e.joueurs[suivant].bonsPoints;
     const ptsAutre = e.joueurs[autre].bonsPoints;
-    // À égalité, celui qui a bloqué la partie (le joueur bloqué) perd.
-    terminer(e, ptsSuivant > ptsAutre ? suivant : autre, 'sonnerie');
+    if (ptsSuivant !== ptsAutre) {
+      terminer(e, ptsSuivant > ptsAutre ? suivant : autre, 'sonnerie');
+      return;
+    }
+    // À égalité de goûters, gagne celui qui tient le plus d'îlots ; sinon, le joueur bloqué perd.
+    const tenus = (b: Bande) => e.cour.ilots.filter((i) => sommet(e, i)?.bande === b).length;
+    terminer(e, tenus(suivant) > tenus(autre) ? suivant : autre, 'sonnerie');
   }
 }

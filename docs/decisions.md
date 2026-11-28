@@ -207,8 +207,418 @@ Proposition validée par Clément le 27/11 : doc « La Cour des Grands : cartes 
 - Il est maintenant dans le calque du plateau (effacé à chaque redessin), et le coup compte sa durée (1 s) avant de passer à la suite.
 - Score de fin : le nom de l'équipe sans « Les » (« Goûters : Rouges 4, Vers de terre 1 ») au lieu de l'adjectif court (« ver 1, rouge 4 »).
 
-## DF.39 — Les sons passent en ton « dessin animé » (27/11)
+### DB.7 — Le nuage du plaquage ne reste plus figé
+
+- Bug (capture Android de Clément, 27/11, écran « DRIIIING ! ») : le nuage de bagarre du plaquage restait figé sur sa dernière image, par-dessus un élève et le texte de fin. Même cause que DB.6 : les incrustations (DF.39) sont posées hors du calque du plateau ; quand l'écran se redessinait avant la fin de leur animation (fin de tour à 0,9 s, victoire), leurs tweens étaient arrêtés et elles n'étaient jamais détruites. Le mégaphone des copains avait le même défaut.
+- Redessiner l'écran efface maintenant les incrustations en cours, et chacune est détruite d'office 1,6 s après son départ.
+- Un coup avec plaquage compte 1,8 s (chute + nuage), et l'appel des copains 1,45 s, avant de passer à la suite : on voit le nuage finir au lieu de le couper.
+
+### DB.8 — Les vers de terre d'un seul morceau (27/11)
+
+- Clément : « L'anim des vers est pauvre et on sent la découpe. » Un ver n'a ni bras ni jambes : découpé en trois pièces rigides (tête, chasuble, queue), il ne faisait que pivoter aux jointures, qui se voyaient.
+- Le ver n'est plus découpé : son dessin entier (`public/skins/dodu/vers-<rôle>-corps.png`, trait égalisé comme les autres, `scripts/ver-entier.py`) est plaqué sur une colonne souple de 32 points (`ui/ver.ts`, une `Rope` de Phaser). Il se plie, ondule, s'étire et s'écrase (son volume est gardé : étiré, il s'amincit) ; la queue enroulée reste posée au sol.
+- Gestes propres aux vers, selon le caractère : le Petit rebondit comme un ressort (« boing »), le Grand s'étire en bâillant, la Populaire danse en vagues, le Chouchou se dresse (« moi ! »), la Rapporteuse se penche pour cafarder, le Contagieux gonfle (une bosse remonte jusqu'à la tête) puis éternue, le Délégué bombe la chasuble, la Fouine se faufile en S.
+- Tenu par la tête, le ver pend sous le doigt et sa queue traîne en se tortillant. En rendu Canvas (`?rendu=canvas`), pas de déformation possible : le ver penche et s'étire d'un bloc.
+- Les attaches de `rigEquipes.ts` servent encore aux mesures (haut de la tête, bas de la chasuble) ; les anciennes planches de pièces des vers sont supprimées.
+
+## DF.39 — Incrustations en 2D, animées en code (27/11)
+
+Clément : « Les pictos animés qui arrivent dans le jeu doivent être en 2D. Réserver le réalisme aux actions plein écran. » Les trois incrustations de DF.38 (mégaphone, réveil, nuage de bagarre) sont redessinées dans le style du plateau (trait noir épais, aplats pastel ; Higgsfield nano_banana_2, référence plateau e0f020f3 : jobs 3eabd17f mégaphone, 4a92c4ea réveil, 532837d7 nuage), détourées, en PNG 512 px dans `public/incrust/`. Tout le mouvement est fait en code dans `src/game/ui/incrust.ts` : le mégaphone gonfle, recule et lance trois ondes ; le réveil sautille et se tortille avec des traits de vibration ; le nuage roule, crache cinq étoiles puis éclate. Les planches de sprites réalistes sont retirées.
+
+## Vidéos de pouvoir
+
+- **DV.1 — Première vidéo de pouvoir : l'éternuement du Contagieux (choix de Clément : « solo 1 »).** Quand le Contagieux envoie un adversaire à l'infirmerie, une vidéo de 4 s plein écran remplace le panneau : gros plan de plus en plus serré, le nez gonfle, « ATCHOUM » dans l'objectif, écran vert. « Atchoum ! » et la phrase du panneau s'affichent par-dessus à la fin ; toucher passe la vidéo. L'élève est **toujours seul** dans une vidéo de pouvoir (règle de Clément) : la victime, c'est la caméra, donc une vidéo sert contre n'importe quel adversaire et n'importe quel skin. Les vidéos appartiennent au skin (`Skin.videoPouvoir`, fichiers `public/videos/<skin>/`) ; le skin « Jetons » n'en a pas et garde le panneau. Sans réseau ou si le navigateur refuse la vidéo (rien après 2,5 s, ou erreur), le panneau habituel prend le relais. Son coupé si les sons du jeu sont coupés ; si le navigateur refuse le son, la vidéo passe en muet. Une seule version (débardeur rouge) pour les deux bandes en attendant une version bleue. Les vidéos du skin sont téléchargées en fond dès le chargement.
+- **DV.2 — Toutes les vidéos validées branchées (Clément : « Intégré toutes les videos », 27/11).** Chaque vidéo remplace le panneau de son moment, avec le même titre par-dessus à la fin et le même repli sur le panneau si la vidéo ne démarre pas :
+  - Chouchou (talkie) → l'arrivée des grands frères ; Délégué (mot d'excuse) → la surveillante déplacée ; Rapporteuse → la mise aux punis **seulement quand c'est la Rapporteuse qui l'a provoquée** (les autres mises aux punis gardent le carton rouge) ; Contagieux → l'infirmerie (inchangé).
+  - Deux moments nouveaux, **seulement en vidéo** (sans vidéo, comme avec le skin « Jetons », rien ne s'affiche pour ne pas ralentir les tours) : le Petit qui plaque un élève (« Prise de catch ! ») et la Fouine posée sur un îlot qui n'était pas relié à sa bande avant le coup (« Par les buissons ! »). Interprétation : c'est le moment où son pouvoir change vraiment la partie ; une Fouine posée normalement n'a pas de vidéo.
+  - Goûters : les 4 vidéos carrées sur fond crème (chocolat, biscuits, bonbon, sucette, dans l'ordre des régions) remplacent le panneau « Miam ! ». Montrées entières sur un fond crème, pas en plein écran recadré. `Skin.videoGouter(index)`.
+  - Pas encore : le Populaire (pas validé) ; le Contagieux reste dans l'ancien style ; les 3 animations sur fond vert (copains, sonnerie, plaquage) sont des incrustations (DF.38).
+- **DV.3 — Goûters sur fond manga animé (Clément : « un fond dynamique en mode manga en motion design », puis « Fond en code, gratuit », 27/11).** Le fond crème prolongé est remplacé par un fond dessiné en code (`ui/fondManga.ts`) : éclats qui tournent à la couleur de la bande qui ramasse, trame de points, lignes de vitesse qui scintillent vers le centre. La vidéo carrée du goûter est posée dans une case de manga (bord blanc + encre, penchée), qui arrive d'un coup. Rien n'est généré, et le même fond sert pour toutes les cartes. À étendre aux vidéos de pouvoir seulement si Clément le demande (il faudrait détourer les élèves ou refaire les vidéos).
+- **DV.4 — Fond manga « éclairs » derrière les élèves (Clément : « Je valide comme ça », 27/11).** Pour les vidéos de pouvoir, le décor réel est remplacé par des diagonales nettes brisées comme des éclairs, redessinées par à-coups (12 fois par seconde), sur la couleur de l'équipe. Fait au montage, sans rien générer : la Fouine (tournée sur fond bleu) est détourée par couleur ; Chouchou, Rapporteuse, Délégué et Petit sont détourés automatiquement (rembg isnet). Chacun a son angle et son tirage d'éclairs (« une petite variation », Clément). Fichiers `<rôle>-rouge.mp4`. Le Contagieux (ancien style, final en plein écran vert) garde sa vidéo. Les goûters gardent le fond « zoom » (DV.3), qui prend maintenant la couleur de l'équipe qui ramasse, y compris les Vers et les Aliens. Depuis l'arrivée des équipes (DB.5), les vidéos de pouvoir montrent des élèves en débardeur rouge, donc elles ne passent que pour l'équipe des Rouges. Les autres équipes gardent le panneau en attendant leurs vidéos.
+- **DV.5 — Les Bleus ont leurs vidéos de pouvoir, sans rien générer (Clément : « Ne peut-on pas juste retoucher la couleur de leur chasuble sur les vidéos existantes ? », 27/11).** Chouchou, Rapporteuse, Fouine, Délégué et Petit sont recolorés image par image : les rouges très saturés du maillot passent au bleu pervenche, en gardant les ombres. Seules les grandes taches très saturées sont prises, pour que les joues, le nez et les mains restent intacts. Ils sont posés sur un fond éclairs bleu, avec un autre tirage et un autre angle que les Rouges. Fichiers `<rôle>-bleu.mp4`. `videoPouvoir` choisit la vidéo selon l'équipe : les Vers, les Aliens et le Contagieux bleu gardent le panneau. Les 9 cr d'images clés prévus pour les Bleus n'ont pas été dépensés.
+- **DV.6 — Les vidéos de pouvoir passent aussi sur le réseau mobile (Clément : « Les anim des pouvoirs des persos ne sont toujours pas intégrées », 27/11, sur Android).** Les vidéos étaient bien en ligne, mais le téléphone les retéléchargeait au moment de les jouer : sur le réseau mobile, la vidéo ne démarrait pas dans les 2,5 s et le panneau prenait sa place. Chaque vidéo est maintenant téléchargée une fois en entier, deux à la fois, et jouée depuis la mémoire du téléphone (`game/videos.ts`). Ordre : Rouges et goûters dès le chargement, puis les deux équipes de la partie passent devant. Une vidéo pas encore téléchargée est prise sur le réseau avec 5 s de délai. Les vidéos suivent aussi la bande qui joue (avant : toujours la version des Rouges, même pour l'adversaire) ; les Vers et les Aliens gardent leur panneau.
+- **DV.7 — La vidéo du pouvoir passe dès que l'élève est posé, le pouvoir se résout après (Clément : « Met les videos d'action joueur dès qu'ils sont posés, l'action se résout après », 27/11).** L'élève atterrit (0,65 s), puis sa vidéo part. Pendant la vidéo, la partie est figée derrière elle : les conséquences du coup (adversaire qui file chez la CPE, infirmerie, surveillante qui marche, 2e élève du Chouchou), le tour de l'ordi et le « Passe le téléphone » attendent la fin de la vidéo, puis se jouent. Quand le pouvoir demande un choix (cible de la Rapporteuse, élève du Chouchou), la vidéo passe à la pose et le joueur choisit après ; la résolution ne remontre pas la vidéo. Vaut pour les deux camps (joueur et ordi), quand le skin a la vidéo de cette équipe (Rouges, Bleus) ; sinon, le panneau reste après le coup, comme avant. Interprétation : la vidéo part dès qu'un pouvoir va vraiment servir (Petit qui plaque, Fouine qui se faufile, pouvoir qui a une cible) ; un élève posé dont le pouvoir ne fait rien n'a pas de vidéo.
+- **DV.8 — Toutes les vidéos passent au style du jeu, en 2D (Clément : « Ok c'est bien mieux, on part là-dessus pour tous les persos et bonus du jeu ! Garde la possibilité de changer la couleur des chasubles », 27/11).** Les vidéos de pouvoir et de goûter ne sont plus en rendu 3D : elles sont dessinées comme le plateau (trait noir épais un peu tremblé, aplats pastel, squash and stretch), sur fond rose à diagonales manga. Une vidéo par espèce (Écoliers, Aliens, Vers) et par rôle à pouvoir, tournée avec une chasuble bleu roi, puis recolorée image par image à la couleur de chaque tenue, tenue miroir comprise : `public/videos/cartoon/<tenue>-<rôle>.mp4` (6 tenues × 7 rôles, 720p). Les Vers et les Aliens ont donc enfin leurs vidéos. Nouveau : la Populaire a son moment vidéo quand elle fait venir ses copains (pioche de la Populaire), vidéo seulement, comme la Fouine et le Petit. Les goûters gardent leur case manga (DV.3) avec les nouvelles vidéos. Les vidéos réalistes 1080p (chasuble bleue) ne sont pas branchées. Méthode et prompts : section « Version 3 » du guide de prompt ; sources dans le dossier du projet `videos-pouvoirs/style-jeu/`.
+- **DV.9 — Le son des vidéos passe à part, normalisé (Clément : « Certaines n'ont pas de son », 28/11).** Les pistes son existaient toutes, mais un téléphone coupe le son d'une vidéo lancée sans geste récent du joueur : c'était le cas de chaque pouvoir joué par l'adversaire, et certaines pistes étaient aussi très basses. Chaque vidéo a maintenant sa bande son à côté (`<nom>.m4a`, mono, volume ramené à −16 LUFS). La vidéo est jouée muette et la bande son passe par le contexte audio du jeu, débloqué une fois au premier toucher ; elle est téléchargée en début de partie pour les deux équipes et les goûters. Si la bande n'est pas encore prête, on garde l'ancien comportement (son de la vidéo si le navigateur l'accepte).
+- **DV.10 — Vidéos plus riches, en 1080p, sur fond animé (Clément : « un peu pauvres… traits parfois très épais… pas en 1080p… fonds pas tous animés… dessin trop simpliste », puis « Go MAGI mais il faut animer les fonds », 28/11).** Toutes les vidéos de pouvoir et de goûter sont refaites : dessin plus fouillé (trait moyen d'épaisseur constante, deux tons d'ombre, reflets, coutures, mèches), plan large fixe sans zoom (le trait ne grossit plus), 1080p, voix anglaise. Modèle vidéo MAGI-2 (10 crédits la vidéo de 4 s au lieu de 64). Pour que le fond bouge à coup sûr, chaque perso est tourné sur un fond cyan uni, détouré image par image, puis posé sur un fond manga animé dessiné en code (rayons qui tournent et pulsent, trame qui respire, étoiles d'encre qui dérivent). La chasuble reste bleu roi au tournage et est recolorée par tenue comme avant (DV.8). Fichiers : `public/videos/cartoon/<tenue>-<rôle>.mp4` (1080×1920) et `gouter-<nom>.mp4` (1080×1080), bandes son à côté (DV.9). Sources et scripts : dossier du projet `videos-pouvoirs/style-jeu/v2-magi/`.
+
+## Piscine rééquilibrée (27/11)
+
+Clément, sur sa capture : « La piscine est trop chargée en haut, la zone de jeu n'est pas centrée en hauteur, le décor est trop vide sur les côtés », puis « deux bouées rondes sont trop proches graphiquement » et « Punis et Pioche n'ont pas le même impact visuel, notamment à cause de l'épaisseur du trait ».
+
+- **DP.1 — Le décor de la piscine est posé en couches autour de la cour.** L'ancienne image plein écran plaçait son bassin selon la forme du téléphone, jamais sous les îlots, et ses douches, plongeoirs, échelles et rangées de ronds ressemblaient à des pièces du jeu. Maintenant (`ui/decorPiscine.ts`) : un carrelage qui remplit tout l'écran, un bassin calé sur la cour (bord à mi-chemin entre chaque cabane et ses deux îlots, donc les deux vestiaires sont sur le carrelage, à la même distance de l'eau), une ligne d'eau en haut et deux couloirs de nage. Les textures sont fabriquées sans rien générer par `scripts/couches-piscine.py`, à partir des couleurs et des casiers de l'ancien décor. L'ancienne image reste pour la vignette de choix et en secours.
+- **DP.2 — Des casiers sur les côtés, seulement quand il y a la place.** Sur un écran plus court que 9:16 (navigateur intégré, tablette), on voit plus large : deux rangées de casiers de chaque côté, collées au bord de l'écran, portes vers le bassin. Sur un téléphone allongé, il n'y a pas la place et on ne voit que le carrelage. Rien n'est posé sur la cour elle-même.
+- **DP.3 — Pioche et Punis au même poids.** Le carton rouge illustré avait un trait trois fois plus fin que la pioche dessinée en code. Il est redessiné comme une carte de la pioche (même taille, même trait, même ombre, penché, reflet brillant), et son compteur est au même endroit et au même format (« ×0 »). Le carton illustré reste pour le panneau plein écran. L'éventail du rang adverse est réduit (×1,35 → ×1,05) pour alléger le haut.
+- **DP.4 — La bouée devient une bouée de sauvetage.** La bouée orange ressemblait trop au beignet rose : elle est recolorée en bouée rouge et blanche à quatre bandes (même dessin, même trait), le beignet ne change pas.
+
+## DF.40 — Un pouvoir sans vrai choix s'applique tout seul (27/11)
+
+Clément : « Lorsqu'un pouvoir ne demande pas de choix à l'utilisateur, applique-le sans demander, comme la Chouchou par exemple. » Lu comme : dès que toutes les options d'un pouvoir ou d'un équipement reviennent au même (une seule option, ou deux élèves du même rôle au même endroit), le moteur l'applique aussitôt, sans faire toucher la pioche, l'adversaire ou l'îlot. Le coup et ses effets arrivent ensemble ; les vidéos et panneaux suivent comme avant.
+
+- Toujours automatiques : Populaire (piocher), Contagieux (éternuer), cabane perchée (piocher 1).
+- Automatiques quand il n'y a qu'une cible : Rapporteuse, buts, toboggan (une seule glissade possible), porte de la vie scolaire (un seul rôle chez les punis), Chouchou (un seul 2e élève de 5 ou plus et un seul îlot possible ; il arrive alors après le premier, avec le panneau des grands frères).
+- **Le Délégué demande toujours** : garder son mot d'excuse reste un vrai choix (« Passer », DF.8). Ambiguïté à confirmer par Clément s'il le veut automatique aussi.
+- Interprétation pour la Chouchou : s'il y a plusieurs élèves ou plusieurs îlots possibles, le choix reste à faire au doigt (c'est un vrai choix).
+- Réglage du moteur `pouvoirsAuto`, activé par le jeu (`Controleur`) ; les tests de règles et l'arène gardent la règle stricte (pouvoir facultatif). L'ordi joue avec le même réglage que l'écran.
+
+## DF.41 — Les sons passent en ton « dessin animé » (27/11)
 
 Les 15 bruitages réalistes générés d'abord ont tous été refusés (Clément : « je pense que l'on n'est pas parti dans la bonne direction »). Test de la direction dessin animé (boing, sifflet à coulisse, xylophone, klaxon) sur 3 moments : « poser un élève » (boing mou) et « ramasser un goûter » (sifflet qui monte + ding de xylophone) sont validés et branchés (`public/sons/`, `FICHIERS_SONS`, volumes égalisés). « Puni » est à refaire ; les autres sons gardent leur bip provisoire en attendant.
 
 Deuxième série (13 sons × 2) : retenus le plaquage (v2), le grand frère (v1), « Tuuut ! » (v2) et « Passe le téléphone » (v1). Bouton, prise, pioche, toboggan, puni, éternuement, sonnerie et pendule sont à refaire ; la victoire n'est pas encore choisie. Ces sons gardent leur bip provisoire en attendant.
+
+## Surveillants lisibles et vivants (27/11)
+
+### DS.1 — Sur la cour, le surveillant est un médaillon
+
+En pied à la taille de la cour, le surveillant était petit et illisible (demande de Clément). Il
+devient un médaillon (`ui/surveillant.ts`) : sa tête et ses épaules dans une rosette festonnée
+jaune à cœur bleu nuit, deux rubans dessous et son nom sur une banderole. Tout l'oppose aux
+pastilles d'élèves (rondes ou carrées, fond clair de l'équipe, chiffre) : la forme, les rubans,
+le cœur foncé, l'absence de chiffre. Le goûter gardé a un rond pointillé jaune et bleu, aux mêmes
+couleurs (il était lilas, trop proche des Aliens).
+
+Le médaillon se pose au-dessus du goûter gardé, ou sur le côté ou dessous quand un îlot, une
+cabane ou un autre goûter gêne : la place est calculée une fois par goûter.
+
+Sans corps, la tête doit compenser (demande de Clément) : elle respire, dodeline, et enchaîne des
+tics propres à chacun (Josiane : scrute, note dans son cahier, boit son café, remonte ses
+lunettes, bâille ; Yvon : jumelles, frime, sifflote ; Babette : chante, compte ses scouts,
+jumelles). Elle réagit au jeu : coup de sifflet quand il change de goûter (il regarde où il va,
+puis hoche la tête à l'arrivée), colère (rouge, fumée, « Grrr ! ») quand un élève part chez la
+CPE, sursaut « ! » quand un goûter est ramassé, « Hé ! » à un plaquage. Les accessoires (sifflet,
+tasse, jumelles, notes, fumée, éclats) sont dessinés en code, en 2D cartoon (DF.39).
+
+### DS.2 — À la présentation de la carte, il est en pied
+
+Pendant la fiche de la carte, le surveillant entre en marchant par la gauche, s'arrête, siffle
+(« TUUUT ! »), montre la règle spéciale du bras, puis s'agite en attendant (montre encore,
+gronde du doigt, tape du pied, saute). La règle se pousse à droite pour lui laisser la place.
+Sur « C'est parti ! », il saute jusqu'à sa place sur la cour en rapetissant, et le médaillon
+apparaît d'un bond avec un coup de sifflet.
+
+## Piscine v3 (27/11)
+
+Clément, sur la piscine fusionnée : « La piscine ne doit pas être carrée. Trouver autre chose qu'une maison en bout de course (un casier ?). Les casiers sur les côtés sont tristes, il faut apporter de la vie. »
+
+- **DP.5 — Un bassin aux bords ronds.** Le bassin est dessiné en code (`ui/decorPiscine.ts`) au trait du plateau : un carré aux coins très arrondis, un peu resserré à la taille comme le réseau d'îlots du grand bain, avec margelle crème, bande d'eau claire le long du bord et petites vagues blanches qui vont et viennent. Les textures `bassin`, `vague` et `casiers` de DP.1 sont supprimées ; le carrelage reste.
+- **DP.6 — La base de chaque bande est un casier du vestiaire.** Dessiné dans le style des îlots (perspective, trait noir épais, porte à aérations), ses murs prennent la couleur de l'équipe comme la cabane (`casier.png`, `casier-murs.png`, `scripts/accessoires-piscine.py`). Les textes disent toujours « cabane » (mot du jeu commun à toutes les cartes).
+- **DP.7 — Des affaires de baignade autour du bassin.** Serviettes à rayures, tongs, ballon de plage et plantes en pot, dessinés sans rien générer. Plantes, tongs et ballons aux coins du bassin sur tous les écrans (à moitié hors de l'écran sur un téléphone étroit) ; serviettes et objets en plus sur les côtés quand l'écran est plus large que 9:16. Les plantes et les ballons se balancent doucement. Rien n'est posé sur la cour elle-même. Les casiers gris des côtés (DP.2) sont retirés.
+- **DP.8 — Bassin agrandi en hauteur (Clément : « Agrandir le bassin en hauteur quitte à mordre un peu sur les HUD »).** Le bassin va maintenant du bas du bandeau du haut, qu'il touche un peu, jusqu'au bouton d'action. La pioche, les punis et les casiers des deux bandes sont posés sur l'eau. Les accessoires des coins descendent ou remontent sur le carrelage à côté.
+
+## DE.1 — Une équipe, une couleur ; la seconde ne sert qu'en miroir (27/11)
+
+Clément, sur l'écran « Choisis ta bande » : « Chaque équipe devrait avoir une seule couleur et une seconde non affichée si jamais deux équipes identiques s'affrontent. » Les Rouges et les Bleus étaient en fait les mêmes élèves, dessinés en deux couleurs : l'écran montrait une même équipe deux fois.
+
+- On choisit maintenant parmi **trois équipes** : **Les Écoliers** (rouge), **Les Vers de terre** (jaune moutarde), **Les Aliens** (violet). Chacune n'est montrée que dans sa couleur. Le nom « Les Écoliers » est une proposition, à changer si Clément préfère autre chose.
+- Chaque équipe a une **seconde tenue cachée** : Écoliers bleus, Vers turquoise, Aliens orange. Elle ne sert que si les deux camps prennent la même équipe : le camp du haut l'enfile (`tenuesPour`, `data/equipes.ts`). Le modèle sépare l'équipe (ce qu'on choisit) de la tenue (couleur + dessins à l'écran).
+- À deux, le joueur 2 peut prendre la même équipe que le joueur 1 (la carte dit « Aussi celle du joueur 1 » au lieu de « Déjà prise »). Contre l'ordi, l'ordi tire son équipe parmi les trois, la même comprise.
+- Tenues miroir des Vers et des Aliens : seule la chasuble est recolorée, en local, sans génération (`scripts/tenue-miroir.py`, images `vers2-*`, `aliens2-*`) ; les marionnettes reprennent les attaches de la tenue d'origine. Les Écoliers bleus gardent leurs dessins et leurs vidéos de pouvoir existants.
+- En jeu, les Écoliers restent « bande rouge » / « bande bleue » dans le journal (court et clair), « Écoliers » au score. Accueil et partie par défaut : Écoliers contre Écoliers (donc rouges contre bleus, comme avant).
+- Les cartes du rang prennent le fond clair de la tenue (avant : rose ou bleu selon le camp).
+
+## Piscine : forme finale (27/11)
+
+- **DP.9 — Retour au rectangle, avec un escalier rond à chaque bout (Clément : « C1 est très bien »).** Parmi les formes étudiées (rectangle, gélule, haricot, puis quatre variantes de marches), Clément retient un bassin rectangulaire avec, au milieu de chaque petit côté, un escalier en demi-cercle qui descend dans l'eau (quatre marches, du crème au sec au bleu pâle immergé). Le casier de la bande est posé sur la marche du haut, au sec. Sur la piscine seulement, la pioche et les punis s'écartent davantage de la cabane (252 px au lieu de 205) pour ne plus toucher les îlots des bords. La forme arrondie de DP.5 est retirée.
+- **DP.10 — Les îlots prennent toute la largeur du bassin (Clément : « Profite plus de la largeur de la piscine »).** Îlots des bords à 0,2 et 0,8 de la largeur de la cour (avant 0,25 et 0,75), îlots du grand bain à 0,27 et 0,73 (avant 0,32 et 0,68). Les règles ne changent pas, seulement l'affichage. La pioche et les punis passent dans les coins du bassin (290 px de la cabane), et les accessoires des coins vont sur le carrelage des côtés, seulement sur les écrans assez larges.
+
+## Audit d'équilibrage des trois cartes (27/11)
+
+Demande de Clément : « Joue aux 3 cartes des centaines de fois et fais un audit sur l'équilibrage et le fun des parties. » Aucune règle n'est modifiée.
+
+- **DA.1 — Simulateur d'audit.** `scripts/audit.ts` fait jouer deux IA avec les règles de l'écran (`pouvoirsAuto`) et écrit chaque partie tour par tour (JSONL) ; `scripts/audit-analyse.py` en tire équité, durée, finales serrées, retournements, temps morts, moments marquants. Les variantes (`sansSurveillante`, `sansCourant`, `sansSensUnique`, `sansEquipements`, `rondeCourte`, `deuxChemins`, `mainPlus2`) ne changent qu'une copie de la cour le temps de la simulation. `scripts/audit-roles.ts` mesure la valeur d'un rôle : une IA s'interdit de le poser.
+- **DA.2 — Interprétation : les équipes ne sont pas simulées à part.** Elles ont les mêmes règles (DB.1) ; seul le côté (haut ou bas) est mesuré.
+- **DA.3 — Résultats principaux** (doc « Audit d'équilibrage et de fun — 3 cartes ») : premier joueur 49,7 % sur 3 600 parties ; piscine décidée par le seul grand bain et 27 % de sonneries entre IA difficiles ; Chouchou, Rapporteuse et Populaire décisifs, Petit, Fouine, Contagieux et Délégué presque sans effet ; surveillants peu influents ; début de partie lent (4 pioches sur 6 premiers tours).
+
+## Jeu en ligne (27/11)
+
+Clément : « Développer le multijoueur pour inviter un ami à jouer avec moi » puis « rentrer dans
+le dur directement, le but est de mettre l'appli sur le Play Store et l'App Store ». Pas de
+prototype jetable : l'architecture est celle de la sortie. Le détail est dans
+`docs/multijoueur.md`.
+
+- **DR.1 — Le serveur est l'arbitre.** Il garde l'état complet, applique les coups avec le même
+  moteur que le jeu (`src/reseau/arbitre.ts`) et refuse tout coup hors tour, illégal ou envoyé sur
+  une version périmée de la partie (un double toucher ne joue qu'une fois). La graine du mélange
+  vient du serveur, jamais d'un téléphone.
+- **DR.2 — Chaque téléphone ne reçoit que ce que son joueur a le droit de savoir**
+  (`src/reseau/vue.ts`). Cachés : le rang adverse (sauf les élèves revenus de la CPE ou d'un
+  îlot, ou mis à l'infirmerie, qui ont été vus), l'ordre des deux couloirs (y compris le sien :
+  on ne connaît pas l'ordre de sa pioche), les absents de l'appel, le hasard du moteur, et les
+  options du choix en attente de l'adversaire. À la fin de la partie, tout est montré.
+- **DR.3 — Temps par tour : 2 minutes par défaut** (réglable de 30 s à une semaine, pour une
+  partie par correspondance plus tard). Le temps repart à chaque nouveau tour, pas à chaque choix
+  d'un même coup. Temps écoulé = partie perdue : l'adversaire peut réclamer la victoire, et une
+  tâche du serveur clôt aussi ces parties. Proposition, à ajuster après les premières parties.
+- **DR.4 — L'hôte joue le camp rouge, l'invité le bleu.** Le premier joueur reste tiré au sort par
+  le moteur. Chacun verra sa bande en bas de l'écran (à faire dans la partie « écran »).
+- **DR.5 — Abandonner** donne la victoire à l'autre ; avant l'arrivée de l'ami, cela ferme
+  simplement la partie, sans gagnant.
+- **DR.6 — Codes d'invitation de 6 lettres** sans lettres ambiguës (ni I, L, O, Q, U, W, ni
+  chiffres), insensibles à la casse, aux espaces et aux tirets.
+- **DR.7 — Le serveur du jeu a son propre projet Supabase** (`la-cour-des-grands`, Paris, offre
+  gratuite). Choix de Clément : mettre en pause son ancien projet « norrep's Project » pour
+  libérer la place gratuite. Pro (environ 25 $/mois) seulement à la sortie sur les stores.
+- **DR.8 — L'écran du jeu en ligne.** À l'accueil, « Avec un ami en ligne » est à côté de « Jouer
+  à deux ». L'hôte choisit la carte et SA bande, puis reçoit un code de 6 lettres et un bouton
+  « Envoyer le lien » (partage du téléphone, ou copie). L'ami tape le code, ou ouvre le lien qui
+  l'amène droit au choix de SA bande. Pendant la partie : « À toi de jouer ! » ou « Au tour de ton
+  ami », le temps restant sous la pastille (en rouge sous 15 s), et « Ton ami réfléchit… ». Un coup
+  qui ne pioche rien et ne dépend d'aucun hasard est montré tout de suite ; un appel de copains ou
+  un pouvoir au hasard attend la réponse du serveur (« C'est envoyé… », une fraction de seconde).
+  Après une coupure, « Reprendre ma partie » apparaît dans le menu en ligne.
+- **DR.9 — Pour l'instant, l'invité joue en haut de la cour** (le camp bleu), comme le joueur 2 à
+  deux sur un téléphone. Retourner la cour pour que chacun ait sa cabane en bas demande de revoir
+  les décors : à faire dans une prochaine étape si Clément le souhaite.
+
+- **DR.11 — En ligne, chacun voit sa cabane en bas** (remplace DR.9 ; Clément : « le plateau de mon adversaire doit être retourné pour lui »). Toutes les cours sont symétriques par demi-tour : le téléphone de l'invité (camp bleu) montre la partie RETOURNÉE (`src/reseau/miroir.ts`), où il joue le camp rouge. Chaque îlot va sur son symétrique (point le plus proche de (1 − x, 1 − y)), les bandes sont échangées, la ronde du surveillant et l'anneau du courant décalés. Le serveur ne change pas : il garde la partie dans le sens de l'hôte, et les coups de l'invité sont retournés avant l'envoi. Une cour non symétrique lève une erreur. Testé sur les 3 cours : retourner deux fois redonne la partie, et jouer dans la partie retournée donne le même résultat que jouer puis retourner.
+- **DR.12 — En ligne, le surveillant est sur la cour dès le départ** (Clément : « les surveillants ont disparu et sont remplacés par un cercle pointillé »). En ligne, il n'y a pas de fiche de la cour : la partie commence directement. Mais l'écran se croyait encore « en présentation » (le surveillant est alors en pied à côté de la règle, et le médaillon attend qu'on lance la partie) : il ne restait que le rond pointillé du goûter gardé, toute la partie. La présentation est maintenant coupée d'office en ligne, et le médaillon apparaît d'un bond au premier dessin. En solo et à deux sur un téléphone, rien ne change.
+
+- **DR.12 — Amis, abandon, temps limite** (Clément : « La liste d'amis, l'abandon et le temps limite par tour »). Un pseudo est demandé une fois en entrant dans le jeu en ligne. On devient amis en jouant ensemble ou par le code ami (6 lettres, dans les deux sens, sans demande à accepter : c'est plus simple pour des enfants, et inviter ne fait qu'ouvrir une partie). Inviter un ami de la liste lui montre l'invitation dans son menu ; elle disparaît dès que la partie commence ou est annulée, et au bout de 24 h. L'abandon est dans l'aide « ? » (deux touchers, pour éviter l'accident). Le temps limite est tenu par le serveur sans tâche planifiée : toute demande après l'échéance clôt la partie, les deux téléphones la demandent à zéro, et le menu clôt les parties échues en s'ouvrant. Pas encore : retirer un ami, plus de 5 amis à l'écran.
+
+## Lisibilité sur téléphone (27/11)
+
+Audit du 27/11 : sur un Android de 360 dp, le jeu est réduit de moitié ; les cartes en main
+faisaient 40 × 70 dp et les petits textes 7 à 8 dp. Clément a choisi le lot 1 à 6, avec la main en
+léger éventail, puis demandé qu'on voie mieux quand c'est à l'autre de jouer.
+
+- **DL.1 — Main XXL en léger éventail.** Cartes de 122 × 190 (61 × 95 dp), sans le nom écrit : le
+  visage et le chiffre suffisent, la loupe montre le reste. Au-delà de 6 cartes elles se
+  chevauchent ; elles s'inclinent un peu vers l'extérieur et les bords descendent.
+- **DL.2 — « +2 copains » à côté de la pioche** de la bande qui joue, au lieu du grand bouton sous
+  la cour. Il respire doucement pour qu'on le voie.
+- **DL.3 — Loupe.** Doigt posé sur une carte (220 ms) : la carte en grand avec son nom et son
+  pouvoir, tant qu'on la tient ; glisser la referme et joue. Un toucher la laisse ouverte jusqu'au
+  toucher suivant. Toucher un élève seul sur la cour ouvre la même loupe.
+- **DL.4 — Textes de 22 à 24 px de jeu au moins** sur la cour (×N, étiquettes, Pioche/Punis,
+  valeurs des goûters, verbes des pouvoirs) et dans les bulles (22 au lieu de 18).
+- **DL.5 — Piles dépliables.** Plus de colonne de mini-badges à côté d'une pile ; la pastille
+  « ×N » est plus grosse, et toucher la pile la déplie dans une bulle, du dessus au dessous.
+  Pastilles de la cour 92 → 112.
+- **DL.6 — Glisser.** L'îlot visé est marqué par un grand disque jaune qui respire ; sans
+  animations, la carte passe au-dessus du doigt.
+- **DL.7 — Tour d'en face bien visible.** Pendant le tour de l'ordi (ou de l'ami en ligne), la main
+  descend et pâlit, un bandeau à la couleur d'en face dit « L'ordi réfléchit… » et un cadre de sa
+  couleur borde l'écran. Quand le tour revient : un tampon « À toi ! » et un petit son.
+- **DL.8 — « +2 copains » devient un gros rond jaune au-dessus du coin droit de la main**
+  (retour de Clément : le bouton à côté de la pioche n'était pas clair). Essayée d'abord, une carte
+  au début de la main serrait trop les élèves ; parmi trois maquettes (rond flottant, onglet sur la
+  main, pioche qui s'allume), Clément a choisi le rond : sous le pouce, il respire et dit « +2
+  copains ».
+- **DL.9 — Les punis passent à côté de la pioche**, à gauche de la cabane (essai demandé par
+  Clément), pour les deux bandes et sur toutes les cartes. La droite de la cabane reste libre pour
+  le rond « +2 copains » en bas et le rang adverse en haut.
+- **DL.10 — La zone des punis disparaît quand la cour n'a pas de porte de la vie scolaire** (aucune
+  des trois cartes actuelles) : elle ne faisait qu'afficher les exclus. Les punis sont comptés par
+  une pastille rouge « N punis » sous la pioche (le détail est dans la fiche de la pioche), et
+  l'exclu vole jusqu'à la pioche. La pioche reste au bord de l'écran : rapprochée de la cabane, elle touchait des îlots (piscine surtout). Le code de
+  la zone reste : elle revient d'elle-même sur une cour qui a la porte (`avecZonePunis`).
+- **DL.11 — Rond « +2 copains » redessiné** : jeton jaune au trait épais avec reflet, deux cartes
+  de la pioche en éventail qui se dandinent, « +2 » en autocollant blanc cerclé de noir, « copains »
+  sur un ruban à la couleur de l'équipe, halo qui respire, et le rond s'enfonce sous le pouce.
+- **DL.12 — La pioche du bas en miroir du rond « +2 copains »** (choix A de Clément parmi trois
+  maquettes : miroir, duo à droite, pioche-bouton). Elle se range au-dessus du coin gauche de la
+  main, à la hauteur du rond et un peu agrandie (×1,22), son étiquette « Pioche » en ruban dessous
+  comme « copains », les punis au-dessus. La pioche du haut ne bouge pas.
+- **DL.13 — On voit l'élève partir à la punition** (demande de Clément) : un carton rouge jaillit
+  au-dessus de lui, il sursaute bras en l'air, puis traîne les pieds tête basse jusqu'à la pioche
+  (ou au bureau des punis s'il existe), petits nuages de poussière à chaque pas, et disparaît
+  dedans (≈ 1,5 s, `DUREE_PUNITION`). La conséquence suivante attend 0,7 s pour qu'on voie le
+  carton. Le panneau « Puni ! » (carton et sifflet) est retiré : il ne reste que la vidéo du
+  pouvoir quand le skin en a une.
+- **DL.14 — Les cartes de la main deviennent des cases de bande dessinée** (Clément trouvait la
+  main « un peu pauvre » ; choix C parmi trois maquettes : cartes de collection, pupitre, cases de
+  BD). Fond à la couleur de l'équipe avec lignes de vitesse, trame de points qui grossit vers les
+  bords, étoile « pop » derrière la tête et gros trait noir ; la tête de l'élève sort du haut de
+  la case, le visage garde sa taille. La loupe montre la même case en grand. Pour laisser passer
+  les têtes, la pioche du bas et le rond « +2 copains » remontent de 22 px.
+- **DL.15 — Cartes de la main : cadre de carte de collection, têtes qui débordent** (Clément :
+  « le pire des deux mondes », garder les têtes qui sortent, reprendre le contour et le fond de la
+  carte de collection, retirer les lignes blanches). Remplace le fond de DL.14 : cadre épais à la
+  couleur de l'équipe, panneau clair avec un éclat (rayons coupés au bord du panneau) et un rond
+  blanc derrière la tête, reflet sur le bord gauche. Plus de lignes de vitesse, de trame ni
+  d'étoile. La tête sort toujours par le haut ; le cadre repasse sur le buste à gauche, à droite
+  et en bas.
+  Retouche (Clément) : plus de rond blanc derrière la tête, seul l'éclat reste.
+- **DL.16 — Le rang remonte sur les écrans courts** (Clément : « les persos sont coupés en bas »).
+  Sur un écran de forme 9:16 ou plus court (navigateur avec barres), les cartes du bord de
+  l'éventail touchaient le bas de l'écran. Le rang se place au plus à 128 px du bas visible ;
+  sur les écrans allongés rien ne change.
+- **DL.17 — La pendule montre la sonnerie qui approche** (Clément : l'horloge du haut n'était
+  pas lisible ; choix C parmi trois maquettes : grande pendule, pendule et heure écrite, sonnerie
+  qui approche). Pendule deux fois plus grande (rayon 34), cadre rouge, deux cloches jaunes
+  dessus, aiguilles épaisses ; elle avance toujours de 5 minutes par tour. Son cadran se remplit
+  de rouge à mesure que les couloirs des deux bandes se vident (vide quand les rangs de départ
+  sont tirés, plein quand plus personne ne peut appeler de copains) : la sonnerie ne vient
+  qu'ensuite, quand un joueur ne peut plus rien faire. La pastille « Au tour de… » passe sous la
+  pendule, le « ? » à sa droite, le temps restant du jeu en ligne à sa gauche.
+- **DL.18 — L'élève s'appuie sur le bas du cadre** (Clément : « les persos ne touchent toujours
+  pas la bordure de la carte »). Le bas du débardeur était 5 px au-dessus du cadre, laissant une
+  bande claire. Il glisse maintenant juste sous le cadre du bas, qui le recouvre de 3 px ; la tête
+  sort toujours par le haut.
+- **DL.19 — Les bras ne sont plus coupés par les côtés du cadre** (Clément : « le corps des
+  aliens semble cropé sur les côtés »). Les côtés du cadre ne repassent plus sur le buste : bras
+  et épaules passent devant (les Aliens ont les bras les plus longs). Seul le bas du cadre recouvre
+  le débardeur (DL.18).
+
+## Pastilles de valeur retirées (27/11, demande de Clément)
+
+- **DP.1 — Plus de pastille de valeur à côté des élèves** (skin Cartoon) : ni sur les cartes de la
+  main, ni sur les pastilles de la cour, ni sur l'élève en entier. « Le chasuble porte déjà le
+  numéro. » Remplace DG.3 : depuis la main XXL et les pastilles 112 (DL.1, DL.5), le numéro de la
+  chasuble se lit à taille téléphone, y compris le « J » du joker et le jaune des Vers. Rond ou
+  carré pour distinguer les bandes sans les couleurs : c'est la forme de la pastille de cour qui
+  le garde. Ambiguïté : « sur les cartes » lu comme « partout où l'élève porte sa chasuble » ; les
+  badges seuls (punis au bureau de la CPE, élève plaqué, skin « Jetons ») restent,
+  car il n'y a pas d'élève dessiné à côté.
+- **DP.2 — « J » blanc sur la chasuble du Petit des Vers** (et de sa tenue miroir), comme les
+  autres numéros : le bleu marine du dessin est passé en blanc, trait noir inchangé.
+- **DP.3 — Contour noir autour des numéros des Vers**, comme chez les autres équipes (16 dessins,
+  tenue miroir comprise) : trait de 8 px de texture, la même épaisseur que les chiffres des
+  écoliers. Le « 2 » du Chouchou, crème (ou bleu pâle en miroir), passe en blanc comme les autres.
+
+## Règles finales de l'audit (27/11, version d'essai)
+
+Demande de Clément : prendre le meilleur des trois tests (v2, main 4/5, règles strictes du jeu d'origine), puis « si on doit modifier quelque chose c'est la map de piscine, pas les règles ». Testé par simulation (`scripts/audit.ts`) avant d'être codé ; version d'essai séparée, pas fusionnée sans son accord.
+
+- **DQ.1 — Main de départ 4 et 5** (au lieu de 3 et 4), sur toutes les cartes.
+- **DQ.2 — La Populaire pioche 3** (au lieu de 2).
+- **DQ.3 — Le Petit est intouchable** : aucun adversaire ne peut le recouvrir, et il prolonge le chemin comme les autres (choix de Clément le 28/11 : avec la main 4/5, les victoires à la cabane montent à 74 % sur la cour et 68 % au camp, parties plus courtes, équité gardée).
+- **DQ.4 — La Fouine posée hors du chemin pioche 1** (« par les buissons, elle ramène un copain »). Le chemin est mesuré avant la pose.
+- **DQ.5 — Le Délégué choisit le goûter** où va la surveillante (une option par autre goûter de sa ronde, toujours facultatif).
+- **DQ.6 — Sonnerie** : à égalité de goûters, gagne celui qui tient le plus d'îlots ; sinon, comme avant, le joueur bloqué perd.
+- **DQ.7 — Nouvelle piscine** : quatre coins (un bord + le flotteur voisin, 1 glace chacun) et le grand bain (2 glaces), objectif 3 ; Monsieur Yvon fait la ronde des quatre coins ; le courant tourne dans l'autre sens (F1 → F4 → F3 → F2), ce qui ramène le premier joueur de 42 % à 48 % entre IA difficiles avec la main 4/5.
+
+## Choix de la carte et de la bande en carrousel (28/11, demande de Clément)
+
+« UX/UI à revoir pour la présentation des maps », puis « l'adapter pour le choix des bandes ».
+Trois maquettes (carrousel, billets empilés, plein écran) ; Clément choisit le carrousel.
+
+- **DC.1 — Carrousel d'une grande carte à la fois** pour « Où on joue ? » et « Choisis ta bande » :
+  la carte du milieu en grand (540 × 860), les voisines qui dépassent sur les bords. On glisse du
+  doigt, on touche une voisine pour la ramener, ou les flèches de part et d'autre des points. Gros
+  bouton jaune « On joue ici ! » / « Je prends cette bande ! » ; toucher la carte du milieu choisit
+  aussi. « Retour » passe en petit bouton en haut à gauche. La carte et la bande en vue sont
+  gardées quand on revient en arrière.
+- **DC.2 — Carte de lieu** : aperçu de la vraie cour (îlots, goûters, cabanes, bancs, flèches),
+  médaillon du surveillant dans le coin, nom sur un ruban à la couleur du lieu, « Surveillé par… »,
+  et la règle spéciale en une phrase sur un autocollant jaune (`TEXTES.choixPartie.regle`, plus
+  courte que celle de la fiche de la cour). Les aperçus (`public/cartes/apercus/`) sont des
+  captures de l'écran de présentation de chaque carte, pioche et bulles masquées ; ils remplacent
+  les vignettes de décor vide. À refaire si un plan change.
+- **DC.3 — Carte de bande** : le Grand et le Petit en grand sur un halo de la couleur de l'équipe,
+  le nom sur un ruban, puis les six autres élèves en bustes (« Toute la bande »). L'ombre se pose
+  sous les pieds de la marionnette (et non plus sous le bas de son cadre), ce qui corrige les Vers
+  dont l'ombre flottait au milieu du corps.
+- **DQ.8 — Goûter pris** : un goûter ne se prend qu’une fois (déjà le cas dans le moteur). À l’écran, il s’envole vers le cartable puis disparaît de la cour, au lieu de rester pâli sur un rond de la couleur de l’équipe (demande de Clément, 28/11).
+- **DQ.9 — Pioche sans mégaphone** : quand un pouvoir fait piocher (Populaire, Fouine, copains), le mégaphone incrusté au-dessus de la pioche (DF.38) est retiré, jugé superflu par Clément (28/11). Restent le rebond de la pioche, le vol des cartes vers la main et le son de pioche ; la pause après une pioche passe de 1,45 s à 0,76 s comme les autres conséquences.
+
+## Goûter gardé visible sous la surveillante (28/11, demande de Clément)
+
+- **DG.1** — Le médaillon se posait 96 px au-dessus du goûter, mais sa banderole et ses rubans
+  retombaient sur le goûter et sa pastille « +N ». Il se pose désormais selon sa vraie emprise
+  (tête, rubans, banderole du nom) : jamais par-dessus le goûter gardé, le plus près possible, en
+  évitant les îlots, les autres goûters et les lieux ; au-dessus quand il y a la place.
+- **DG.3** — Plus de nom sous le médaillon sur la cour, pour les trois surveillants (demande de
+  Clément : la carte est déjà chargée). Le nom reste à la présentation de la carte, en pied. Le
+  médaillon, plus étroit sans sa banderole, se pose plus près de son goûter.
+- **DG.4** — Plus de rubans sous la rosette non plus (demande de Clément) : sur la cour, le
+  médaillon n'est plus que la rosette et la tête.
+- **DG.2** — Le médaillon passe de 100 à 84 px de diamètre sur la cour : à 100, il ne tenait pas
+  près de son goûter sur la cour et le camp scout (trop serrés) et partait loin. Ambiguïté notée :
+  s'il paraît trop petit, on peut revenir à 92 en acceptant qu'il s'éloigne un peu sur ces cartes.
+
+## Goûters de la piscine dégagés (28/11, demande de Clément : « illisibles, plein d'informations se superposent »)
+
+- **DH.1** — Les goûters des quatre coins étaient au milieu de deux îlots du bord, donc sous
+  l'élève posé (sa tête), sa pile « ×2 » et les étiquettes. Ils se posent 105 px plus près du milieu
+  du bassin, dans l'eau libre. Dessin et pastille « +N » inchangés (une bouée-plateau plus grande a
+  été essayée puis refusée : « revenir au goûter d'origine »).
+- **DH.2** — Mot d'excuse du Délégué : plus d'étiquette « Mot d'excuse ! » sur chaque goûter visé
+  (la consigne le dit déjà, et elles se recouvraient). La bulle de consigne passe sous l'îlot quand,
+  au-dessus, elle cacherait un goûter (sur toutes les cartes).
+
+## Transition et écran de victoire (28/11, demande de Clément)
+
+- **DW.1 — Transition de victoire, en code** : quand la partie se gagne sur la cour, on voit
+  d'abord comment, environ 2 s. La cour s'assombrit sauf un rond de projecteur, et la caméra
+  s'approche : sur la cabane prise (le drapeau du gagnant s'y plante), sur la boîte à goûter
+  pleine (les goûters en débordent) ou sur la pendule (le réveil sonne). Un cri de manga claque
+  (« CABANE PRISE ! », « GOÛTERS DÉVALISÉS ! », « DRIIIIING ! »), puis un rond à la couleur de la
+  bande se referme sur l'écran de fin. Toucher l'écran passe. Rien pour un abandon ou un temps
+  écoulé en ligne (l'écran de fin vient directement). Ambiguïté notée : la vidéo du Grand
+  (cabane, goûters) choisie aussi par Clément viendra se loger dans ce cri, une fois validée.
+- **DW.2 — Écran de victoire « affiche manga »** (maquette A, choisie parmi trois) : fond manga à
+  la couleur de la bande gagnante, ruban « GAGNÉ ! », le Grand et le Petit qui sautent, une
+  étiquette qui dit comment (pictogramme + trois mots + la phrase), les deux boîtes à goûter
+  (un biscuit par goûter, un rond vide pour ceux qui manquaient), « Rejouer » en grand et
+  « Accueil » à côté. Les élèves sont les marionnettes de l'équipe (plus l'ancien dessin).
+- **DW.3 — Point de vue** : contre l'ordi ou en ligne, si on perd, le titre devient « PERDU… »
+  sur fond gris et c'est notre bande qui boude. À deux sur le même téléphone, le titre est le nom
+  de l'équipe gagnante (« ALIENS ! »). Les couleurs viennent de l'équipe (avant, rouge/bleu fixes,
+  faux pour les Vers et les Aliens).
+- **DW.4 — Vidéos de victoire** (choisies par Clément, images clés validées) : le Grand de la bande
+  gagnante, seul, plante le drapeau sur la cabane (« We took the hut! ») ou se goinfre de goûters
+  (« All the snacks are mine! »). MAGI-2 1080p 4 s sur fond cyan, chasuble et drapeau bleu roi
+  recolorés par tenue (la casquette pervenche, peu saturée, est épargnée), fond manga animé à la
+  couleur de la tenue. Elles passent plein écran juste après le rond de la transition, puis
+  l'écran de fin ; toucher passe. `public/videos/cartoon/victoire-<tenue>-<cabane|gouters>.mp4`
+  (+ .m4a), pour les six tenues. Les Aliens partent de leur nouveau dessin « grosse tête »
+  (PR #50) et sont tournés sur fond magenta : leur peau menthe est trop proche du cyan. Sans
+  vidéo (skin sans vidéo, réseau), la transition va droit à l'écran de fin.
+  Pas de vidéo pour la sonnerie : le réveil de la transition suffit.
+- **DW.5 — Cri en tampon** : la bulle d'explosion de manga du cri (DW.1) est jugée « très moche »
+  par Clément. Parmi trois styles (tampon, ruban, lettres seules), il choisit le tampon : le même
+  autocollant jaune que le « À toi ! » (DL.7), liseré intérieur à la couleur de la bande, un peu
+  plus grand qu'avant.
+
+## Aliens « grosse tête » (28/11)
+
+Demande de Clément : « Je commence à avoir un doute avec le design de mes aliens, je trouve leur qualité graphique en dessous des autres races ». Diagnostic (planche comparative, dossier du projet `equipes/diagnostic-aliens/`) : le trait n'était pas en cause (même épaisseur relative que les Écoliers et les Vers) ; la tête faisait 1/5 de la hauteur et les yeux étaient trois points noirs, d'où des bustes illisibles à 96 px ; les corps étaient ceux des Écoliers peints en vert, tous du même vert ; le Délégué avait une tête de robot.
+
+- **DT.1 — Les 8 Aliens sont redessinés en piste A « grosse tête »** (choisie par Clément parmi A « grosse tête » et B « gélatineux », toutes deux tirées sur le clan complet) : tête ronde d'un tiers de la hauteur, gros yeux blancs à paupières comme les Écoliers, antennes, un vert différent par rôle (pistache, turquoise, vert d'eau, citron, olive, sauge, émeraude, menthe), accessoires du rôle gardés (casquette, couettes, écharpe, capuche, cravate…). Le Délégué perd sa tête-boîte. Sources : `equipes/diagnostic-aliens/tests/A-<rôle>.png` (Higgsfield, nano_banana_2 2K, 2 cr l'image, 34 cr pour les tests et le clan A et B).
+- **DT.2 — Découpe des grosses têtes par le trait** (`scripts/decoupe.py --tete-encre`) : ces Aliens n'ont pas de cou, le menton descend entre les bras, et la coupe droite d'avant tranchait le visage. La tête est maintenant faite des zones de couleur fermées par l'encre qui commencent au-dessus des bras (visage, cheveux, antennes), avec leur contour ; le tronc et les bras perdent l'intérieur de la tête. Les autres bandes ne changent pas.
+- **DT.3 — Tenue miroir orange refaite** à partir des nouveaux dessins (`scripts/tenue-miroir.py aliens`).
+- À suivre : les vidéos de pouvoir des Aliens (`public/videos/cartoon/aliens*-*.mp4`) montrent encore l'ancien dessin ; à refaire avec le fil des vidéos.
+- **DT.4 — Bustes de l'écran « Choisis ta bande » : coiffures et mains ne sont plus rognées** (Clément : « Sur les preview aliens les filles ont les cheveux cropés », puis la Rapporteuse des Vers, puis « les mains de la rapporteuse et de la fouine humaine »). Le masque du buste ne coupe plus que sous le débardeur ; sur les côtés il laisse 1,6 fois la case, pour une tête décentrée ou qui se balance et pour les gestes (la Rapporteuse qui pointe, la Populaire qui salue peuvent passer devant le voisin). Pour tenir, un buste se réduit si sa tête, ou son tronc avec les bras qui pendent, dépasse 1,2 fois la case.
+- **DT.5 — Les côtés du buste des Aliens ne sont plus coupés** (Clément : « le corps des aliens semble cropé sur les côtés », « les côtés du buste »). La découpe gardait le tronc à la largeur de la taille et coupait droit bras et épaules : l'écharpe, le sweat et les épaules tombaient, et les coins carrés du bras dépassaient quand il pend. Sous les bras, le tronc garde maintenant toute la largeur du corps ; le bout du bras et les épaules du tronc sont arrondis et cerclés d'encre, ce qui ne laisse plus de coupe visible (`scripts/decoupe.py --tete-encre`, les 8 Aliens et leur tenue miroir).
+
+## Rôles signature des clans (28/11, demande de Clément)
+
+Clément trouvait qu'un clan payant n'était « quasiment que de la cosmétique ». Chaque clan reçoit un rôle signature qui remplace un des 8 rôles, sans jamais rendre un clan plus fort (pas de « payer pour gagner »). Proposition et simulations : doc « Rôles signature des clans », labo dans le dossier du projet `labo-roles-signature/`. Revient sur « mêmes règles pour toutes les équipes » (27/11).
+
+- **DS.1 — Un rôle signature par clan, toujours un 5, à la place du Contagieux** (demande de Clément : « les pouvoirs spéciaux de chaque clan doivent toujours porter le chiffre 5 ») : il prend la place des 3 Contagieux dans le couloir (`OptionsPartie.signatures`, `EQUIPES[…].signature`). Le Contagieux est le « petit pouvoir » du 5 ; remplacer un gros pouvoir déséquilibre tout de suite (sans Fouine, les Vers tombent à 33 %). Écoliers → Bagarreur ; Aliens → Téléporteur. Une partie miroir donne le rôle aux deux bandes. En ligne, l'arbitre donne les rôles selon les équipes : il faut le redéployer pour que ce soit actif (avant, les parties en ligne gardent les 8 rôles d'origine).
+- **DS.2 — Bousculade du Bagarreur** : un adversaire voisin de 1 à 4 recule sur un îlot vide voisin de lui (pas sur l'îlot du Bagarreur). Ni le Petit (intouchable) ni un planqué. Facultatif (« Passer »), même avec un seul choix. À l'écran, deux touchers comme le toboggan : l'adversaire, puis l'îlot vide.
+- **DS.3 — Téléportation du Téléporteur** (règle de Clément) : il peut se poser n'importe où sur la cour, même loin du chemin, sur un élève de sa bande ; ce copain lui laisse sa place et retourne dans la main (événement `rappel`). Sur un îlot vide ou adverse, il se pose comme un 5 ordinaire (relié). Pas de choix à faire : tout se joue au moment de la pose. (Une première version, « échange de place avec un copain », est remplacée.)
+- **DS.4 — Pas de Fouisseur pour les Vers** : le « Fouisseur » (se pose sur un îlot vide n'importe où, ton chemin repart de lui) était jugé trop fort par Clément (posé devant la cabane, victoire au tour suivant). Même en lui interdisant de servir pour entrer dans la cabane, les Aliens battaient les Vers 56 % du temps sur la cour (900 parties). Clément : « Garde le rôle de base et évacue le fouisseur sinon ». Les Vers gardent leurs 8 rôles.
+- **DS.5 — Numéro doré** (demande de Clément : « il faudra que l'on comprenne que ces personnages sont le rôle spécial », « leur numéro peut être doré ? », puis « pas en pastille mais direct sur le tee-shirt ») : le 5 est peint en or directement sur le débardeur, partout (main, cour, écrans). En attendant leurs dessins, le Bagarreur et le Téléporteur reprennent celui du Contagieux de leur clan, 5 recoloré en or : `public/skins/dodu/<préfixe>-bagarreur.png` (rouge, bleu) et `<préfixe>-teleporteur.png` (aliens, aliens2), mêmes pièces et mêmes attaches. Le badge (skin Jetons) écrit le chiffre en or ; la fiche commence par « ★ Rôle spécial des Écoliers / des Aliens ». Pas encore de vidéo de pouvoir.
+- **DS.6 — La bousculade se voit sur la cour** : l'élève glisse d'un îlot à l'autre (comme le toboggan, événement `glissade` avec `par: 'bagarreur'`), sans le panneau du toboggan ; une ligne au journal. Le copain renvoyé par le Téléporteur repart vers la main comme un élève rappelé.
+
+## Piscine plus courte : deux lignes d'eau (28/11)
+
+Demande de Clément : raccourcir la piscine. Entre IA difficiles, une partie y durait 26 tours (16 sur la cour, 17 au camp) et 17 % finissaient à la sonnerie. Cause mesurée : chaque bande prend ses deux coins, tout près de sa cabane, la partie se bloque à 2 contre 2 et seul le grand bain départage ; et il fallait 4 îlots pour atteindre la cabane d'en face (3 sur la cour). Quatorze plans testés avant de coder (300 parties chacun, `scripts/audit.ts --plan`), règles et pouvoirs inchangés.
+
+- **DK.1 — Deux raccourcis** : allées des douches (H1) au canard (F4) et du bord (B2) au matelas (F2), une par bande, symétriques par demi-tour (variante A, choisie par Clément). Le raccourci arrive sur un flotteur, que le courant déplace : il faut l'emprunter au bon moment. Mesuré : 18 tours en moyenne (médiane 14), 3 % de sonneries, premier joueur 50 %. Le courant reste décisif : sans lui, avec les raccourcis, le premier joueur gagnerait 57 % et la cabane 58 % des parties (43 % avec). Variante B (4 raccourcis) plus courte (14 tours) mais finales moins serrées ; objectif 2, coins à 2, demi-bains : 6 à 9 tours ; sans courant, sans maître-nageur, diagonales, grand bain à 3 : toujours 24 à 26 tours.
+- **DK.2 — Dessinés en lignes d'eau** (choix de Clément parmi craie et ligne d'eau) : une allée qui frôle un autre îlot s'arrondit vers l'extérieur pour le contourner (`trajetAllee`), et se dessine en corde d'encre à bouchons jaunes et blancs. Le chemin de couleur d'une bande et l'aperçu suivent la même courbe. Aperçu du carrousel (`public/cartes/apercus/piscine.jpg`) et règle de la fiche mis à jour. Le paquet de l'arbitre en ligne est reconstruit : à redéployer pour que les parties en ligne connaissent les raccourcis.
+
+## Pistes « S » de l'audit du 28/11 (demande de Clément : « Fais déjà tous les S »)
+
+- **DU.1 — Petits défauts.** La fiche de la cour dit « 3 goûters : gagné ! » (plus « bons points »). En solo, le haut de l'écran dit « À toi de jouer ! » / « Au tour de l'ordi », et le bandeau après un coup « À toi de jouer… » / « À l'ordi de jouer… » (à deux et en ligne, rien ne change). Les pioches ne sont plus dessinées sur la fiche de la cour (le surveillant en pied recouvrait celle du bas sur les petits écrans). Le tampon « À toi ! » est un peu plus petit et posé juste au-dessus de la main. Le carrousel dit « Mme Josiane surveille » (plus de problème d'accord).
+- **DU.2 — Écran Réglages.** L'accueil n'a plus que les boutons de jeu et un bouton « Réglages » (roue dentée) qui ouvre une feuille : Équipements, Conseils, Sons, et le numéro de version en petit. Le choix du style des élèves (Cartoon / Jetons) n'est montré qu'avec `?dev` dans l'adresse.
+- **DU.3 — Vidéos plus légères.** Toutes les vidéos réencodées en 720 de large (H.264, CRF 28, démarrage rapide) : 107 Mo → 57 Mo, sans différence visible sur un téléphone. Plus aucune vidéo téléchargée au lancement : seulement celles des deux équipes de la partie (pouvoirs, puis goûters, puis victoire), au début de la partie.
+- **DU.4 — Revanche.** À la fin, « Revanche ! » relance la même carte avec les mêmes bandes, sans repasser par la fiche de la cour. En ligne, il ouvre une nouvelle partie proposée au même ami (retrouvé dans la liste d'amis par son pseudo ; introuvable ou ambigu → menu en ligne).
+- **DU.5 — Reprendre une partie solo ou à deux.** La partie est gardée sur le téléphone après chaque coup (7 jours au plus). Si l'appli est fermée en route, « Reprendre ma partie » apparaît à l'accueil et la reprend là où elle en était, sans fiche. Une partie finie efface la sauvegarde ; en lancer une nouvelle la remplace.
+- **DU.6 — Amis : retirer, et plus de 5.** La liste montre 4 amis par page, avec des flèches. Une croix à côté d'« Inviter » propose « Retirer X ? » (Oui / Non). Le retrait vaut dans les deux sens et efface les invitations en attente entre les deux ; rejouer ensemble les relie de nouveau (DR.12).
+- **DU.7 — Pseudos filtrés.** Les gros mots et insultes courants (français, anglais) sont refusés, même déguisés (accents, chiffres, lettres répétées, séparateurs). Les mots courts ne comptent que seuls (« Constance », « député », « Violette » passent). Filtre partagé par le téléphone et le serveur (`src/reseau/moderation.ts`).
+- **DU.8 — Anti-abus.** Le serveur refuse d'ouvrir une 6e partie qui attend encore un ami (sur 24 h) pour un même joueur.
+- **DU.9 — Pouvoirs en case de BD** (choix A de Clément : « peut-être que le plein écran n'est pas la bonne solution »). La vidéo d'un pouvoir ne couvre plus l'écran : elle joue dans une case de manga penchée (420×560, tête et buste), posée à côté de l'élève qui vient d'arriver (de l'autre côté s'il est sur un bord, au-dessus ou en dessous s'il est au milieu), sur la cour assombrie. Le titre arrive sous la case ; toucher n'importe où passe. Les goûters gardent leur case carrée sur fond manga.
+
+## Tutoriel jouable (28/11)
+
+Demande de Clément : « Attaque le tuto », public visé 13 ans et plus. Piste 4 de l'audit du 28/11 : trois mini-leçons jouées pour de vrai, chacune finie sur une petite victoire, puis la première partie contre l'ordi facile.
+
+- **DJ.1 — Trois leçons sur la cour du premier jour**, contre l'ordi, le joueur en Écoliers rouges (en bas) face aux Vers. Chaque leçon part d'une cour toute prête (`src/game/tuto.ts`) et se gagne en 1 à 5 coups : 1. « Fonce à la cabane » (poser, faire son chemin, appeler +2 copains quand la main est vide, entrer dans la cabane) ; 2. « Plaque ! » (le Grand 7 plaque la Fouine 4 qui barre le toboggan, puis même le Populaire 1 entre dans la cabane) ; 3. « Le goûter » (2 goûters déjà ramassés, il manque un îlot autour de la sucette ; le surveillant la garde, puis s'en va et le goûter tombe : 3/3, gagné). Les équipements sont coupés (pas de banc planque) et aucun élève à pouvoir n'est posé : pas de vidéo pendant le tuto. Pouvoirs, Petit et îlots spéciaux viennent en jouant (conseils existants).
+- **DJ.2 — Le guide** : une bulle de papier en haut de l'écran (onglet « Leçon n/3 · titre »), une main dessinée au trait des élèves (`public/tuto/main.png`, générée sur Higgsfield avec le Grand en référence, job f3cc370d, 6 cr : vue de dos (ongle visible, demandé par Clément après une 1re version côté paume), index levé, poing, manchette rouge ; deux versions dessinées en code refusées par Clément) qui fait le geste en boucle (glisser la bonne carte jusqu'à l'îlot, ou toucher « +2 copains ») et des ronds jaunes qui respirent autour des îlots à regarder. La main s'efface dès qu'on prend une carte. Le texte suit l'état de la partie, pas un script figé : un joueur qui pose ailleurs est quand même guidé jusqu'au bout.
+- **DJ.3 — Poses permises** : dans les leçons 2 et 3, seule la pose qui fait la leçon est permise (les autres îlots ne s'allument pas, la carte trop faible reste grisée). Dans la leçon 1, tout ce que la règle permet. L'ordi ne fait qu'appeler des copains, il ne gêne jamais.
+- **DJ.4 — Entrée** : la toute première fois qu'on touche « Jouer contre l'ordi », le tuto démarre ; on peut le passer (« Passer le tuto » sur chaque carte de leçon et sous la bulle). Il est aussi rejouable à tout moment par « Apprendre à jouer », à côté de « Réglages » à l'accueil. Fini ou passé, il n'est plus proposé (préférence `cour-des-grands.tuto-a-faire`). Le tuto n'est jamais gardé comme partie à reprendre.
+- **DJ.5 — Fin de leçon** : la transition de victoire habituelle (tampon « CABANE PRISE ! » ou « GOÛTERS DÉVALISÉS ! »), sans la vidéo de victoire, puis une carte « Leçon réussie ! » avec une étoile par leçon et ce qu'il faut retenir. Après la 3e : « Tu sais jouer ! », un mot sur les pouvoirs, et « Ma première partie » (choix de la carte et de la bande, ordi facile).

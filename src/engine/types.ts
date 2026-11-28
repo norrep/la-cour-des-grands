@@ -15,7 +15,10 @@ export type RoleId =
   | 'fouine'
   | 'contagieux'
   | 'delegue'
-  | 'grand';
+  | 'grand'
+  /** Rôles signature des clans (DS.1) : chacun remplace un rôle, au même chiffre. */
+  | 'bagarreur'
+  | 'teleporteur';
 
 /** Les équipements spéciaux, un par cour. */
 export type EquipementId =
@@ -161,7 +164,14 @@ export interface Joueur {
 
 /** Effet en attente de résolution (pouvoir d'un élève ou effet d'un îlot). */
 export type Effet =
-  | { type: 'pouvoir'; role: RoleId; ilot: string; eleveId: string }
+  | {
+      type: 'pouvoir';
+      role: RoleId;
+      ilot: string;
+      eleveId: string;
+      /** Fouine posée hors du chemin (par les buissons) : elle pioche 1. */
+      horsChemin?: boolean;
+    }
   | { type: 'equipement'; equipement: EquipementId; ilot: string; eleveId: string };
 
 /** Ce qu'un joueur peut choisir pour un effet. */
@@ -170,8 +180,8 @@ export type Option =
   | { type: 'poser'; eleveId: string; cible: string }
   | { type: 'cpe'; ilot: string }
   | { type: 'infirmerie' }
-  /** Mot d'excuse du Délégué : la surveillante avance de 1 ou 2 goûters, au hasard (D2.19). */
-  | { type: 'surveillante' }
+  /** Mot d'excuse du Délégué : la surveillante va au goûter choisi (`position` dans sa ronde). */
+  | { type: 'surveillante'; position: number }
   | { type: 'rappeler'; ilot: string }
   | { type: 'repecher'; eleveId: string }
   | { type: 'glisser'; depart: string; arrivee: string };
@@ -213,6 +223,7 @@ export type Evenement =
   | { type: 'surveillante'; tour: number; position: number; pas: number; parDelegue: boolean }
   /** Le courant a fait tourner les piles de l'anneau d'un cran (piscine). */
   | { type: 'courant'; tour: number; anneau: string[] }
+  /** Élève repris de la cour dans le rang (le Téléporteur prend sa place, DS.3). */
   | { type: 'rappel'; tour: number; bande: Bande; eleveId: string; ilot: string }
   | { type: 'repechage'; tour: number; bande: Bande; eleveId: string }
   | {
@@ -222,6 +233,8 @@ export type Evenement =
       role: RoleId;
       depart: string;
       arrivee: string;
+      /** Déplacé par la bousculade du Bagarreur plutôt que par le toboggan. */
+      par?: 'bagarreur';
     }
   | { type: 'passe'; tour: number; bande: Bande; effet: RoleId | EquipementId }
   | { type: 'region'; tour: number; bande: Bande; region: string; bonsPoints: number }
@@ -234,12 +247,24 @@ export interface OptionsPartie {
   equipements?: boolean;
   /** Force le premier joueur (sinon tiré au hasard). */
   premier?: Bande;
+  /**
+   * Un pouvoir sans vrai choix (une seule option, ou des options équivalentes) s'applique tout
+   * seul, sans demande (DF.40). Le jeu l'active ; par défaut la règle stricte (facultatif).
+   */
+  pouvoirsAuto?: boolean;
+  /**
+   * Rôle signature de chaque bande (DS.1), selon son clan : il prend la place, dans le couloir,
+   * des 3 exemplaires du rôle qu'il remplace. Absent : les 8 rôles d'origine.
+   */
+  signatures?: Partial<Record<Bande, RoleId>>;
 }
 
 export interface EtatPartie {
   /** Référence partagée, jamais modifiée. */
   cour: Cour;
   equipements: boolean;
+  /** Voir `OptionsPartie.pouvoirsAuto`. */
+  pouvoirsAuto?: boolean;
   /** État du générateur aléatoire à graine. */
   rng: number;
   joueurs: Record<Bande, Joueur>;

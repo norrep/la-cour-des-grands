@@ -1,7 +1,7 @@
 """
 Découpe un élève dessiné en T-pose (fond blanc) en marionnette articulée de six pièces.
 
-Usage : python3 scripts/decoupe.py <image source> <nom> <hauteur cible> <sortie.png> [--ver]
+Usage : python3 scripts/decoupe.py <image source> <nom> <hauteur cible> <sortie.png> [--ver] [--tete-encre]
 Écrit la texture (2048 × 512, pièces côte à côte) et affiche l'entrée de `rig.ts` en JSON.
 
 - Le trait est égalisé à l'échelle finale : le squelette de l'encre est redessiné à TRAIT pixels.
@@ -20,6 +20,8 @@ import numpy as np
 from skimage.morphology import skeletonize
 
 TRAIT = 9
+# Grosse tête posée sur les épaules, menton dans la bande des bras (Aliens « grosse tête », DT.1).
+TETE_ENCRE = '--tete-encre' in sys.argv
 LARGEUR, HAUTEUR = 2048, 512
 ECART = 16
 
@@ -87,6 +89,12 @@ def humanoide(img):
     haut = np.nonzero(a.any(1))[0].min()
     zone = range(haut + (by0 - haut) // 3, by0)
     cou = min(zone, key=lambda y: largeur[y] if largeur[y] > 0 else 10**9)
+    # Sans vrai cou (grosse tête posée sur les épaules), la ligne la plus étroite tombe dans une
+    # antenne ou une mèche, au-dessus de la tête : on coupe alors sous la ligne la plus large de la
+    # tête, juste avant les épaules (sinon la tête reste dans le tronc, rognée à sa largeur).
+    yt = haut + int(np.argmax(largeur[haut : by0 - 2 * TRAIT]))
+    if cou < yt:
+        cou = min(range(yt, by0 - TRAIT), key=lambda y: largeur[y])
     # Entrejambe : première ligne sous les bras où le bas du corps se sépare en deux.
     milieu = (tx0 + tx1) // 2
     entre = None
@@ -121,8 +129,75 @@ def humanoide(img):
     sans_bras = np.ones_like(a)
     sans_bras[by0 - marge :, :tx0] = False
     sans_bras[by0 - marge :, tx1:] = False
-    piece('tete', 0, cou + marge, 0, w, (milieu, cou), sans_bras)
-    piece('tronc', cou, entre + marge, tx0, tx1, (milieu, entre))
+    # Ni les épaules : sous la coupe, la tête ne garde que la largeur du cou (épaules hautes).
+    cx0, cx1 = min(runs(a[cou]), key=lambda r: 0 if r[0] <= milieu < r[1] else abs((r[0] + r[1]) / 2 - milieu))
+    sans_bras[cou:, : max(0, int(cx0) - 1)] = False
+    sans_bras[cou:, int(cx1) + 1 :] = False
+    if TETE_ENCRE:
+        # Pas de cou dans la silhouette : la tête se reconnaît à son trait. Ce sont les zones de
+        # couleur fermées par l'encre qui commencent au-dessus des bras et finissent avant leur bas
+        # (visage, cheveux, antennes), plus l'encre qui les entoure.
+        rgb = img[..., :3].astype(int)
+        encre = (rgb.max(2) < 60) & a
+        n, lab = cv2.connectedComponents((a & ~encre).astype(np.uint8), connectivity=4)
+        tete = np.zeros_like(a)
+        for k in range(1, n):
+            ys, xs = np.nonzero(lab == k)
+            if ys.min() < by0 - marge and ys.max() < by1 and xs.min() > tx0 - (tx1 - tx0):
+                tete |= lab == k
+        noyau = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * TRAIT + 1, 2 * TRAIT + 1))
+        tete = (cv2.dilate(tete.astype(np.uint8), noyau) > 0) & a
+        menton = int(np.nonzero(tete[:, milieu])[0].max())
+        piece('tete', 0, menton + 1, 0, w, (milieu, menton), tete)
+        # Le tronc et les bras ne gardent que le dessous de la tête (son intérieur est retiré).
+        reste = ~(cv2.erode(tete.astype(np.uint8), noyau) > 0)
+        # Sous les bras, le corps garde toute sa largeur (écharpe, sweat, épaules plus larges que
+        # la taille) : la plage pleine qui contient le milieu, ligne par ligne (DT.5). Avant, il
+        # était coupé droit à la largeur de la taille, et les côtés du buste tombaient.
+        corps = np.zeros_like(a)
+        for y in range(by1 + marge, min(h, entre + marge)):
+            for r0, r1 in runs(a[y]):
+                # Une ligne encore reliée aux bras (leur trait du dessous) est bien plus large.
+                if r0 <= milieu < r1 and r1 - r0 <= 1.6 * (tx1 - tx0):
+                    corps[y, r0:r1] = True
+        dans_tronc = np.zeros_like(a)
+        dans_tronc[by0 - marge : entre + marge, tx0:tx1] = True
+        piece('tronc', by0 - marge, entre + marge, 0, w, (milieu, entre), (dans_tronc | corps) & reste)
+        for nom in ['brasG', 'brasD']:
+            pieces.pop(nom)
+        bras_seuls = reste & ~corps
+        piece('brasG', by0 - marge, by1 + marge, 0, tx0 + marge, (tx0 + marge * 0.5, ym), bras_seuls)
+        piece('brasD', by0 - marge, by1 + marge, tx1 - marge, w, (tx1 - marge * 0.5, ym), bras_seuls)
+        # Bout du bras arrondi autour de l'épaule (DT.5) : coupé droit, ses coins dépassaient du
+        # tronc quand le bras pend. Arrondi et cerclé d'encre, il tourne sans rien montrer.
+        rayon = (by1 - by0) / 2 + TRAIT / 2
+        for nom, signe in [('brasG', 1), ('brasD', -1)]:
+            m, piv, abs_ = pieces[nom]
+            yy, xx = np.mgrid[: m.shape[0], : m.shape[1]]
+            bout = m.shape[1] - 1 if signe > 0 else 0
+            cx = bout - signe * rayon
+            d = np.hypot(xx - cx, yy - piv[1])
+            au_dela = (xx - cx) * signe > 0
+            plein = m[..., 3] > 0
+            m[..., 3] = np.where(au_dela & (d > rayon), 0, m[..., 3])
+            liseré = au_dela & (d > rayon - TRAIT) & (d <= rayon) & plein
+            m[liseré] = (25, 25, 25, 255)
+        # Le tronc aussi : ses épaules s'arrondissent là où le bras est coupé.
+        m, piv, abs_ = pieces['tronc']
+        ox, oy = abs_[0] - piv[0], abs_[1] - piv[1]
+        yy, xx = np.mgrid[: m.shape[0], : m.shape[1]]
+        xx, yy = xx + ox, yy + oy
+        plein = m[..., 3] > 0
+        bande = yy < by1 + marge
+        for bord, signe in [(tx0, 1), (tx1 - 1, -1)]:
+            cx = bord + signe * rayon
+            d = np.hypot(xx - cx, yy - ym)
+            dehors = bande & ((xx - cx) * signe < 0)
+            m[..., 3] = np.where(dehors & (d > rayon), 0, m[..., 3])
+            m[dehors & (d > rayon - TRAIT) & (d <= rayon) & plein] = (25, 25, 25, 255)
+    else:
+        piece('tete', 0, cou + 4, 0, w, (milieu, cou), sans_bras)
+        piece('tronc', cou, entre + marge, tx0, tx1, (milieu, entre))
     piece('jambeG', entre - marge, h, 0, milieu, ((tx0 + milieu) // 2, entre))
     piece('jambeD', entre - marge, h, milieu, w, ((milieu + tx1) // 2, entre))
     bout = np.nonzero(a[by0:by1, : tx0].any(0))[0].min()

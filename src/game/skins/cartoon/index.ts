@@ -9,14 +9,14 @@
  */
 import { equipeDe } from '../../../data/equipes';
 import Phaser from 'phaser';
-import { ROLES, type Bande, type RoleId } from '../../../engine/index';
+import { roleRemplace, ROLES, type Bande, type RoleId } from '../../../engine/index';
 import { COULEURS } from '../../config';
-import { creerBadge } from '../../ui/badge';
 import { animerMarionnette, Marionnette, type Rig } from '../../ui/marionnette';
+import { animerVer, Ver } from '../../ui/ver';
 import type { Acteur, P, RenduPantin, Skin, TextureSkin } from '../types';
 import { RIGS } from './rig';
 import { RIGS_EQUIPES } from './rigEquipes';
-import { EQUIPES, type EquipeId } from '../../../data/equipes';
+import { EQUIPES, TENUES, type TenueId } from '../../../data/equipes';
 
 /** Hauteur de l'élève le plus grand, en multiples de `taille`. */
 const HAUTEUR_REF = 2.5;
@@ -26,40 +26,59 @@ const PIXELS_REF = 880;
 const NUMERO = 0.4;
 /** L'élève est remonté d'une fraction de sa taille : ses pieds ne cachent pas le nom de l'îlot. */
 const REMONTE = 0.4;
-/** Pastille de valeur à côté de l'élève, en fraction de `taille`. */
-const PASTILLE = 0.42;
 /** Hauteur du Grand tenu par la main, en pixels de jeu. */
 const HAUTEUR_PANTIN = 170;
 /** Rayon du buste dans la pastille, en pixels de texture (le même pour tous : le Petit y a sa grosse tête). */
 const RAYON_BUSTE = 150;
 /** Tenu par la main gauche, le corps penche vers la droite : la grosse tête ne cache pas le bras. */
 const PENCHE = 0.45;
+/**
+ * Pose et attaches d'un rôle : un rôle signature (DS.1) reprend, en attendant son propre dessin,
+ * celui du rôle qu'il remplace, avec son chiffre repeint en or sur le débardeur (DS.5) :
+ * `<préfixe>-<rôle signature>.png`, mêmes pièces aux mêmes places.
+ */
+const dessin = roleRemplace;
 /** Nom de l'image d'un élève : préfixe de l'équipe qui joue ce camp (DB.1), puis le rôle. */
 const nom = (bande: Bande, role: RoleId) => `${equipeDe(bande).prefixe}-${role}`;
 const cle = (bande: Bande, role: RoleId) => `dodu-${nom(bande, role)}`;
+/** Les vers de terre n'ont pas de membres : un seul dessin, déformé d'un bloc (DB.8). */
+const estVer = (bande: Bande) => equipeDe(bande).sansBras === true;
+const cleCorps = (bande: Bande, role: RoleId) => `${cle(bande, role)}-corps`;
 
 function rig(bande: Bande, role: RoleId): Rig {
-  const r = RIGS[nom(bande, role)] ?? RIGS_EQUIPES[nom(bande, role)];
-  if (!r) throw new Error(`Élève sans marionnette : ${nom(bande, role)}`);
+  // Une tenue miroir reprend les attaches de la tenue dont elle est recolorée (DE.1).
+  const t = equipeDe(bande);
+  const n = `${t.rig ?? t.prefixe}-${dessin(role)}`;
+  const r = RIGS[n] ?? RIGS_EQUIPES[n];
+  if (!r) throw new Error(`Élève sans marionnette : ${n}`);
   return r;
 }
 
 /** Les images des élèves d'une équipe. */
-export function texturesEquipe(equipe: EquipeId): TextureSkin[] {
-  const prefixe = EQUIPES[equipe].prefixe;
-  return ROLES.map(({ id }) => ({
-    cle: `dodu-${prefixe}-${id}`,
-    url: `skins/dodu/${prefixe}-${id}.png`,
+export function texturesEquipe(tenue: TenueId): TextureSkin[] {
+  const prefixe = TENUES[tenue].prefixe;
+  // Un ver n'a que son corps entier ; les autres, leur planche de pièces.
+  const suffixe = TENUES[tenue].sansBras ? '-corps' : '';
+  // Le rôle signature du clan qui porte cette tenue (DS.1), au numéro doré (DS.5).
+  const clan = Object.values(EQUIPES).find((e) => e.tenue === tenue || e.miroir === tenue);
+  const roles: RoleId[] = [...ROLES.map((r) => r.id), ...(clan?.signature ? [clan.signature] : [])];
+  return roles.map((id) => ({
+    cle: `dodu-${prefixe}-${id}${suffixe}`,
+    url: `skins/dodu/${prefixe}-${id}${suffixe}.png`,
   }));
 }
 
-/** Au chargement, les Rouges et les Bleus ; les autres équipes sont chargées une fois choisies. */
+/** Au chargement, les Écoliers (rouges, et bleus pour le miroir) ; les autres équipes sont chargées une fois choisies. */
 function textures(): TextureSkin[] {
   return [...texturesEquipe('rouges'), ...texturesEquipe('bleus')];
 }
 
 /** Haut de la tête, en pixels de texture depuis les pieds (négatif). */
 const hautTete = (r: Rig) => r.pieces.tete.pos[1] - r.pieces.tete.pivot[1];
+/** Largeur de case que la tête d'un buste peut occuper (DT.4) ; le masque laisse en plus du jeu
+ * pour une tête décentrée ou qui se balance (couettes des Vers). */
+const TETE_DEBORDE = 1.2;
+const MASQUE_TETE = 1.6;
 /** Bas du débardeur (un peu au-dessus des hanches), en pixels de texture depuis les pieds. */
 const basBuste = (r: Rig) => r.pieces.tronc.pos[1] - r.hauteur * 0.03;
 
@@ -93,27 +112,79 @@ function masqueQuiSuit(
   return masque;
 }
 
+/**
+ * Vidéos de pouvoir en 2D, dans le style du plateau (DV.8) : `public/videos/cartoon/<tenue>-<rôle>.mp4`.
+ * Une vidéo par espèce (Écoliers, Aliens, Vers) et par rôle, tournée avec une chasuble bleu roi
+ * puis recolorée à la couleur de chaque tenue, la tenue miroir comprise.
+ */
+const ROLES_VIDEO: readonly RoleId[] = [
+  'chouchou',
+  'rapporteuse',
+  'fouine',
+  'contagieux',
+  'delegue',
+  'petit',
+  'populaire',
+];
+const TENUES_VIDEO: readonly TenueId[] = ['rouges', 'bleus', 'vers', 'vers2', 'aliens', 'aliens2'];
+const VIDEOS: Partial<Record<TenueId, Partial<Record<RoleId, string>>>> = Object.fromEntries(
+  TENUES_VIDEO.map((t) => [
+    t,
+    Object.fromEntries(ROLES_VIDEO.map((r) => [r, `videos/cartoon/${t}-${r}.mp4`])),
+  ]),
+);
+/** Goûters, dans l'ordre des régions de la cour (comme GOUTERS du chargement), avec la couleur
+ * mesurée du fond crème en haut et en bas de chaque vidéo. */
+const VIDEOS_GOUTERS = (
+  [
+    ['chocolat', 0xdfccb6, 0xe3d6c0],
+    ['biscuits', 0xeadecd, 0xe9dcc9],
+    ['bonbon', 0xdaccb5, 0xdfd3c0],
+    ['sucette', 0xe6d7c0, 0xeadcc9],
+  ] as const
+).map(([nom, haut, bas]) => ({ url: `videos/cartoon/gouter-${nom}.mp4`, haut, bas }));
+
+/** Tenues qui ont leur vidéo de victoire (DW.4) : toutes. */
+const TENUES_VICTOIRE: readonly TenueId[] = [
+  'rouges',
+  'bleus',
+  'vers',
+  'vers2',
+  'aliens',
+  'aliens2',
+];
+
 export const SKIN_CARTOON: Skin = {
   id: 'cartoon',
   textures,
   texturesEquipe,
+  videoPouvoir: (bande, role) => VIDEOS[equipeDe(bande).id]?.[role],
+  videoGouter: (index) => (index >= 0 ? VIDEOS_GOUTERS[index % VIDEOS_GOUTERS.length] : undefined),
+  videoVictoire: (bande, raison) => {
+    const t = equipeDe(bande).id;
+    if (!TENUES_VICTOIRE.includes(t)) return undefined;
+    return `videos/cartoon/victoire-${t}-${raison === 'cabane' ? 'cabane' : 'gouters'}.mp4`;
+  },
   eleve(scene, bande, role, taille) {
     const r = rig(bande, role);
     const echelle = (HAUTEUR_REF * taille) / PIXELS_REF;
     // Tous les élèves ont les pieds au même niveau : le Grand dépasse, le Petit est plus bas.
     const pieds = (1 - NUMERO) * PIXELS_REF * echelle - taille * REMONTE;
-    const m = new Marionnette(scene, cle(bande, role), r, echelle);
+    const ver = estVer(bande) ? new Ver(scene, cleCorps(bande, role), echelle) : null;
+    const m = ver ?? new Marionnette(scene, cle(bande, role), r, echelle);
     m.racine.setY(pieds);
-    const pastille = creerBadge(scene, bande, role, taille * PASTILLE);
-    pastille.setPosition(
-      (r.pieces.tronc.cadre[2] / 2) * echelle + taille * 0.12,
-      pieds + basBuste(r) * echelle * 0.85,
-    );
-    const eleve = scene.add.container(0, 0, [m.racine, pastille]);
-    animerMarionnette(scene, m, eleve, { caractere: role });
+    // Pas de pastille de valeur : le numéro est déjà sur la chasuble (DP.1).
+    const eleve = scene.add.container(0, 0, [m.racine]);
+    if (ver) animerVer(scene, ver, eleve, { caractere: dessin(role) });
+    else animerMarionnette(scene, m as Marionnette, eleve, { caractere: dessin(role) });
     return eleve;
   },
   acteur(scene, bande, role, taille): Acteur {
+    if (estVer(bande)) {
+      const v = new Ver(scene, cleCorps(bande, role), (HAUTEUR_REF * taille) / PIXELS_REF);
+      const objet = scene.add.container(0, 0, [v.racine]);
+      return { objet, hauteur: v.hauteur, poser: (p) => v.poser(p) };
+    }
     const m = new Marionnette(
       scene,
       cle(bande, role),
@@ -127,18 +198,34 @@ export const SKIN_CARTOON: Skin = {
     const r = rig(bande, role);
     const haut = hautTete(r);
     const bas = basBuste(r);
-    const echelle = Math.min(hauteur / (bas - haut), (largeur * 0.95) / r.pieces.tronc.cadre[2]);
-    const m = new Marionnette(scene, cle(bande, role), r, echelle);
+    // La tête peut déborder un peu de la case (couettes, cheveux bouffants) : elle doit y tenir à
+    // 1,15 fois sa largeur ; le tronc et les bras qui pendent de chaque côté, à 1,2 fois (DT.4).
+    const bras = estVer(bande) ? 0 : 2 * r.bras;
+    const echelle = Math.min(
+      hauteur / (bas - haut),
+      (largeur * 0.95) / r.pieces.tronc.cadre[2],
+      (largeur * TETE_DEBORDE) / r.pieces.tete.cadre[2],
+      (largeur * TETE_DEBORDE) / (r.pieces.tronc.cadre[2] + bras),
+    );
+    const ver = estVer(bande) ? new Ver(scene, cleCorps(bande, role), echelle) : null;
+    const m = ver ?? new Marionnette(scene, cle(bande, role), r, echelle);
     // Le bas du débardeur au bas de la carte.
     m.racine.setY(hauteur / 2 - bas * echelle);
-    const pastille = creerBadge(scene, bande, role, 24);
-    pastille.setPosition(largeur / 2 - 10, hauteur / 2 - 14);
-    const buste = scene.add.container(0, 0, [m.racine, pastille]);
+    const buste = scene.add.container(0, 0, [m.racine]);
+    // Le masque ne coupe que sous le débardeur ; sur les côtés il laisse du jeu pour une tête
+    // décentrée ou qui se balance, et pour les mains.
     const masque = masqueQuiSuit(scene, buste, (g) =>
-      g.fillRect(-largeur / 2, -hauteur / 2 - hauteur, largeur, hauteur * 2),
+      g.fillRect(
+        (-largeur * MASQUE_TETE) / 2,
+        -hauteur / 2 - hauteur,
+        largeur * MASQUE_TETE,
+        hauteur * 2,
+      ),
     );
     m.racine.setMask(masque);
-    animerMarionnette(scene, m, buste, { caractere: role, calme: true });
+    if (ver) animerVer(scene, ver, buste, { caractere: dessin(role), calme: true });
+    else
+      animerMarionnette(scene, m as Marionnette, buste, { caractere: dessin(role), calme: true });
     return buste;
   },
   pastille(scene, bande, role, diametre) {
@@ -162,25 +249,31 @@ export const SKIN_CARTOON: Skin = {
     dessiner(fond, 0, 0, r);
     fond.fillStyle(clair, 1);
     dessiner(fond, 0, 0, r - 5);
-    const m = new Marionnette(scene, cle(bande, role), rg, echelle);
+    const ver = estVer(bande) ? new Ver(scene, cleCorps(bande, role), echelle) : null;
+    const m = ver ?? new Marionnette(scene, cle(bande, role), rg, echelle);
     // Le bas du débardeur au bas de la pastille ; la tête dépasse en haut.
     m.racine.setY(r - 4 - basBuste(rg) * echelle);
-    const valeur = creerBadge(scene, bande, role, diametre * 0.36);
-    valeur.setPosition(r * 0.78, r * 0.72);
-    const pastille = scene.add.container(0, 0, [fond, m.racine, valeur]);
+    const pastille = scene.add.container(0, 0, [fond, m.racine]);
     // Le corps est coupé au bord intérieur du liseré (rond ou carré selon la bande), libre au-dessus :
     // la tête sort de la pastille. Les bras ne sont pas coupés : ils passent par-dessus la pastille.
     const masque = masqueQuiSuit(scene, pastille, (g) => {
       dessiner(g, 0, 0, r - 5);
       g.fillRect(-r * 1.8, -r * 4, r * 3.6, r * 4);
     });
-    for (const p of ['jambeG', 'jambeD', 'tronc', 'tete'] as const) m.pieces[p].setMask(masque);
-    animerMarionnette(scene, m, pastille, { caractere: role, calme: true });
+    if (ver) {
+      ver.corps.setMask(masque);
+      animerVer(scene, ver, pastille, { caractere: dessin(role), calme: true });
+    } else {
+      const mm = m as Marionnette;
+      for (const p of ['jambeG', 'jambeD', 'tronc', 'tete'] as const) mm.pieces[p].setMask(masque);
+      animerMarionnette(scene, mm, pastille, { caractere: dessin(role), calme: true });
+    }
     return pastille;
   },
   pantin(scene, eleve): RenduPantin {
     const r = rig(eleve.bande, eleve.role);
     const echelle = HAUTEUR_PANTIN / PIXELS_REF;
+    if (estVer(eleve.bande)) return pantinVer(scene, cleCorps(eleve.bande, eleve.role), echelle);
     const m = new Marionnette(scene, cle(eleve.bande, eleve.role), r, echelle);
     const prise = scene.add.graphics();
     // Le bras tenu passe devant la tête.
@@ -222,3 +315,25 @@ export const SKIN_CARTOON: Skin = {
     };
   },
 };
+
+/**
+ * Ver tenu par la tête : il pend sous le doigt, dans le prolongement du mouvement, et sa queue
+ * traîne derrière (l'angle des jambes du pantin) en se tortillant.
+ */
+function pantinVer(scene: Phaser.Scene, cleTexture: string, echelle: number): RenduPantin {
+  const v = new Ver(scene, cleTexture, echelle);
+  const prise = scene.add.graphics();
+  return {
+    objets: [v.racine, prise],
+    dessiner(s) {
+      const depuisVerticale = Math.atan2(s.epaule.x - s.main.x, s.epaule.y - s.main.y);
+      const angle = depuisVerticale * 0.7 + s.angle * 0.3;
+      const [j1] = s.jambes;
+      const queue = Math.PI / 2 - Math.atan2(j1[1].y - j1[0].y, j1[1].x - j1[0].x);
+      v.pendre(s.main, angle, (queue - angle) * 1.2, scene.time.now / 1000);
+      prise.clear();
+      prise.lineStyle(3, 0xffe066, 0.9);
+      prise.strokeCircle(s.main.x, s.main.y, 14);
+    },
+  };
+}

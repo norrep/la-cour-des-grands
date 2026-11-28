@@ -1,6 +1,16 @@
 import Phaser from 'phaser';
 import { TEXTES } from '../../data/textes';
-import { COULEURS, HAUT, HAUTEUR, LARGEUR, POLICE, POLICE_TITRE } from '../config';
+import {
+  BAS,
+  COULEURS,
+  DROITE,
+  GAUCHE,
+  HAUT,
+  HAUTEUR,
+  LARGEUR,
+  POLICE,
+  POLICE_TITRE,
+} from '../config';
 import { choisirSkin, preparerSkin, skinActif, skinSuivant } from '../skins/index';
 import {
   ecrireConseils,
@@ -9,6 +19,7 @@ import {
   lireConseils,
   lireNiveauOrdi,
   lireSons,
+  lireTutoAFaire,
 } from '../preferences';
 import { activerSons, jouerSon } from '../sons';
 import { creerBouton } from '../ui/bouton';
@@ -20,8 +31,16 @@ import type { Niveau } from '../../ia/index';
 import { NIVEAUX_ORDI } from '../ordi';
 import { choisirCarte, type CarteId } from '../../data/cartes';
 import { choisirEquipes, type EquipeId } from '../../data/equipes';
-import type { Bande } from '../../engine/index';
+import type { Bande, EtatPartie } from '../../engine/index';
+import { lirePartieSauvee } from '../reprise';
+import { TEXTES_TUTO } from '../../data/textesTuto';
+import { preparerCarte } from '../cartes';
+import { preparerEquipes } from '../skins/index';
+import { tenuesPour } from '../../data/equipes';
 import { DuoAccueil } from '../ui/duoAccueil';
+import { normaliserCode } from '../../reseau/codes';
+import type { EtapeEnLigne } from '../enLigne/etapes';
+import { codeDeLAdresse, jeuEnLigneDisponible } from '../enLigne/session';
 
 export interface DonneesPartie {
   equipements: boolean;
@@ -32,8 +51,16 @@ export interface DonneesPartie {
   ordi?: Niveau;
   /** La carte jouée (la récré par défaut, DB.5). */
   carte?: CarteId;
-  /** L'équipe de chaque camp (DB.1) : les Rouges en bas, les Bleus en haut par défaut. */
+  /** L'équipe de chaque camp (DB.1, DE.1) : les Écoliers des deux côtés par défaut. */
   equipes?: Record<Bande, EquipeId>;
+  /** Jeu en ligne avec un ami : où on en est (voir `enLigne/etapes.ts`). */
+  enLigne?: EtapeEnLigne;
+  /** Revanche : même carte et mêmes bandes, sans la fiche de la cour. */
+  revanche?: boolean;
+  /** Reprise d'une partie sauvée sur ce téléphone (`reprise.ts`) : l'état où on l'a laissée. */
+  reprise?: Omit<EtatPartie, 'cour'>;
+  /** Tutoriel jouable : la leçon à jouer, de 0 à 2 (DJ.1). */
+  tuto?: number;
 }
 
 /** Largeur commune du bloc des boutons. */
@@ -54,8 +81,8 @@ export class AccueilScene extends Phaser.Scene {
   create(): void {
     cadrer(this);
     activerSons(lireSons());
-    // De retour à l'accueil : les Rouges et les Bleus, sur la cour de récré.
-    choisirEquipes({ rouge: 'rouges', bleu: 'bleus' });
+    // De retour à l'accueil : les Écoliers contre eux-mêmes (rouges et bleus), sur la récré.
+    choisirEquipes({ rouge: 'ecoliers', bleu: 'ecoliers' });
     choisirCarte('cour-premier-jour');
     this.cameras.main.setBackgroundColor(COULEURS.fond);
     const cx = LARGEUR / 2;
@@ -64,22 +91,50 @@ export class AccueilScene extends Phaser.Scene {
       decorPlein(this.add.image(cx, HAUTEUR / 2, DECOR));
     }
 
+    // Ouvert par le lien d'un ami : on va droit au choix de sa bande, une seule fois.
+    const code = jeuEnLigneDisponible() ? codeDeLAdresse() : null;
+    if (code) {
+      const url = new URL(location.href);
+      url.searchParams.delete('code');
+      history.replaceState(null, '', url);
+      const propre = normaliserCode(code);
+      this.scene.start(
+        propre ? 'choix' : 'enLigne',
+        this.donneesEnLigne(propre ? { etape: 'invite', code: propre } : { etape: 'code' }),
+      );
+      return;
+    }
+
     this.dessinerTitre(cx);
     this.dessinerDuo(cx);
     this.dessinerBoutons(cx);
-    this.dessinerReglages(cx);
+    this.dessinerBoutonReglages(cx);
+    this.dessinerReprise(cx);
+  }
 
-    // Numéro de version, discret : pour savoir d'un coup d'œil si le téléphone a la dernière.
-    this.add
-      .text(cx, 1196, `v ${VERSION}`, {
-        fontFamily: POLICE,
-        fontSize: '15px',
-        color: COULEURS.texteSombre,
-        backgroundColor: '#fff4dccc',
-        padding: { x: 6, y: 2 },
-      })
-      .setOrigin(0.5)
-      .setAlpha(0.8);
+  /** Une partie solo ou à deux laissée en route : on peut la reprendre où on l'a laissée. */
+  private dessinerReprise(cx: number): void {
+    const sauvee = lirePartieSauvee();
+    if (!sauvee) return;
+    let enCours = false;
+    creerBouton(
+      this,
+      cx,
+      1128,
+      TEXTES.accueil.reprendre,
+      () => {
+        if (enCours) return;
+        enCours = true;
+        const d = sauvee.donnees;
+        const carte = d.carte ?? 'cour-premier-jour';
+        const equipes = d.equipes ?? { rouge: 'ecoliers', bleu: 'ecoliers' };
+        void Promise.all([
+          preparerEquipes(this, Object.values(tenuesPour(equipes))).catch(() => undefined),
+          preparerCarte(this, carte),
+        ]).then(() => this.scene.start('partie', { ...d, carte, equipes, reprise: sauvee.etat }));
+      },
+      { largeur: 360, hauteur: 60, taille: 24, couleur: COULEURS.ilot },
+    );
   }
 
   /** Le titre sur une pancarte jaune qui se balance, et le sous-titre en bandeau de papier. */
@@ -216,7 +271,10 @@ export class AccueilScene extends Phaser.Scene {
       this.scene.start('choix', donnees);
     };
 
-    creerBouton(this, cx, 716, TEXTES.accueil.contreOrdi, () => lancer(lireNiveauOrdi()), {
+    // La toute première partie contre l'ordi commence par le tuto (on peut le passer, DJ.4).
+    const contreOrdi = (): void =>
+      lireTutoAFaire() ? this.lancerTuto() : lancer(lireNiveauOrdi());
+    creerBouton(this, cx, 716, TEXTES.accueil.contreOrdi, contreOrdi, {
       largeur: BLOC,
       hauteur: 100,
       taille: 38,
@@ -251,56 +309,185 @@ export class AccueilScene extends Phaser.Scene {
     };
     poserPastilles();
 
+    // À deux sur ce téléphone, ou avec un ami en ligne : deux boutons côte à côte.
+    const enLigne = jeuEnLigneDisponible();
+    const l = enLigne ? (BLOC - 14) / 2 : BLOC;
     creerBouton(
       this,
-      cx,
+      enLigne ? cx - l / 2 - 7 : cx,
       912,
       `${TEXTES.accueil.jouerADeux}\n${TEXTES.accueil.sousJouerADeux}`,
       () => lancer(),
-      { largeur: BLOC, hauteur: 92, taille: 28, couleur: 0xc9d3ff },
+      { largeur: l, hauteur: 92, taille: enLigne ? 24 : 28, couleur: 0xc9d3ff },
+    );
+    if (enLigne) {
+      creerBouton(
+        this,
+        cx + l / 2 + 7,
+        912,
+        TEXTES.enLigne.bouton,
+        () => this.scene.start('enLigne', this.donneesEnLigne({ etape: 'menu' })),
+        { largeur: l, hauteur: 92, taille: 24, couleur: COULEURS.ilot },
+      );
+    }
+  }
+
+  private donneesEnLigne(enLigne: EtapeEnLigne): DonneesPartie {
+    return {
+      equipements: this.equipements,
+      conseils: lireConseils(),
+      graine: Date.now(),
+      enLigne,
+    };
+  }
+
+  /** Le tutoriel jouable, leçon 1, sur la cour du premier jour (DJ.1). */
+  private tutoEnCours = false;
+  private lancerTuto(): void {
+    if (this.tutoEnCours) return;
+    this.tutoEnCours = true;
+    const carte = 'cour-premier-jour';
+    const equipes: Record<Bande, EquipeId> = { rouge: 'ecoliers', bleu: 'vers' };
+    void Promise.all([
+      preparerEquipes(this, Object.values(tenuesPour(equipes))).catch(() => undefined),
+      preparerCarte(this, carte),
+    ]).then(() =>
+      this.scene.start('partie', {
+        equipements: false,
+        conseils: false,
+        graine: Date.now(),
+        ordi: 'facile',
+        carte,
+        equipes,
+        tuto: 0,
+      } satisfies DonneesPartie),
     );
   }
 
-  /** Réglages : quatre petites cases à cocher, en deux rangées, sous les boutons de jeu. */
-  private dessinerReglages(cx: number): void {
-    const l = (BLOC - 16) / 2;
-    const gauche = cx - l / 2 - 8;
-    const droite = cx + l / 2 + 8;
-
-    this.caseACocher(
-      gauche,
+  /** « Réglages » avec sa roue dentée et « Apprendre à jouer », sous les boutons de jeu. */
+  private dessinerBoutonReglages(cx: number): void {
+    creerBouton(this, cx + 132, 1040, TEXTES_TUTO.accueil, () => this.lancerTuto(), {
+      largeur: 236,
+      hauteur: 60,
+      taille: 22,
+      couleur: COULEURS.jaune,
+    });
+    const b = creerBouton(
+      this,
+      cx - 125,
       1040,
-      l,
+      TEXTES.accueil.reglages,
+      () => this.ouvrirReglages(),
+      {
+        largeur: 222,
+        hauteur: 60,
+        taille: 24,
+      },
+    );
+    const roue = this.add.graphics();
+    dessinerRoue(roue, 0, 0, 17);
+    const face = b.list.find((o) => o instanceof Phaser.GameObjects.Container) as
+      Phaser.GameObjects.Container | undefined;
+    const libelle = face?.list.find((o) => o instanceof Phaser.GameObjects.Text) as
+      Phaser.GameObjects.Text | undefined;
+    if (libelle) libelle.x += 20;
+    roue.setPosition(libelle ? libelle.x - libelle.width / 2 - 26 : -80, -1);
+    (face ?? b).add(roue);
+  }
+
+  /**
+   * Les réglages, dans une feuille posée sur l'accueil : équipements, conseils, sons, et le numéro
+   * de version tout en bas (pour savoir d'un coup d'œil si le téléphone a la dernière). Le choix
+   * du style des élèves n'est montré qu'avec `?dev` dans l'adresse.
+   */
+  private ouvrirReglages(): void {
+    const cx = LARGEUR / 2;
+    const dev = new URLSearchParams(location.search).has('dev');
+    const l = BLOC + 40;
+    const lignes = dev ? 4 : 3;
+    const h = 200 + lignes * 76 + 110;
+    const y0 = HAUTEUR / 2 - h / 2;
+    const voile = this.add
+      .rectangle(GAUCHE, HAUT, DROITE - GAUCHE, BAS - HAUT, COULEURS.encre, 0.55)
+      .setOrigin(0, 0)
+      .setInteractive();
+    const feuille = this.add.graphics();
+    forme(feuille, contourRect(cx - l / 2, y0, l, h, 30, graineDe(cx, y0)), {
+      remplissage: COULEURS.papier,
+      ombre: 10,
+      trait: 5,
+    });
+    const titre = this.add
+      .text(cx, y0 + 60, TEXTES.accueil.reglages, {
+        fontFamily: POLICE_TITRE,
+        fontSize: '40px',
+        color: COULEURS.texteSombre,
+        fontStyle: '700',
+      })
+      .setOrigin(0.5);
+    const objets: Phaser.GameObjects.GameObject[] = [voile, feuille, titre];
+    let y = y0 + 140;
+    const ligne = (nom: string, lire: () => boolean, ecrire: (v: boolean) => void): void => {
+      objets.push(this.caseACocher(cx, y, BLOC - 40, nom, lire, ecrire));
+      y += 76;
+    };
+    ligne(
       TEXTES.accueil.equipements,
       () => this.equipements,
       (v) => {
         this.equipements = v;
       },
     );
-    this.caseACocher(droite, 1040, l, TEXTES.accueil.conseils, lireConseils, ecrireConseils);
-    this.caseACocher(gauche, 1112, l, TEXTES.accueil.sons, lireSons, (v) => {
+    ligne(TEXTES.accueil.conseils, lireConseils, ecrireConseils);
+    ligne(TEXTES.accueil.sons, lireSons, (v) => {
       ecrireSons(v);
       activerSons(v);
     });
-
-    // Style des élèves : chaque appui passe au skin suivant et redessine l'accueil.
-    let changement = false;
-    creerBouton(
-      this,
-      droite,
-      1112,
-      TEXTES.accueil.style(TEXTES.skins[skinActif().id]),
-      () => {
-        if (changement) return;
-        changement = true;
-        const id = skinSuivant(skinActif().id);
-        preparerSkin(this, id)
-          .then(() => choisirSkin(id))
-          .catch(() => undefined)
-          .finally(() => this.scene.restart());
-      },
-      { largeur: l, hauteur: 56, taille: 22 },
+    if (dev) {
+      // Style des élèves : chaque appui passe au skin suivant et redessine l'accueil.
+      let changement = false;
+      objets.push(
+        creerBouton(
+          this,
+          cx,
+          y,
+          TEXTES.accueil.style(TEXTES.skins[skinActif().id]),
+          () => {
+            if (changement) return;
+            changement = true;
+            const id = skinSuivant(skinActif().id);
+            preparerSkin(this, id)
+              .then(() => choisirSkin(id))
+              .catch(() => undefined)
+              .finally(() => this.scene.restart());
+          },
+          { largeur: BLOC - 40, hauteur: 56, taille: 22 },
+        ),
+      );
+      y += 76;
+    }
+    const fermer = (): void => {
+      for (const o of objets) o.destroy();
+    };
+    objets.push(
+      creerBouton(this, cx, y + 30, TEXTES.accueil.fermer, fermer, {
+        largeur: 240,
+        hauteur: 64,
+        taille: 26,
+        couleur: COULEURS.jaune,
+      }),
     );
+    objets.push(
+      this.add
+        .text(cx, y0 + h - 26, `v ${VERSION}`, {
+          fontFamily: POLICE,
+          fontSize: '15px',
+          color: COULEURS.texteSombre,
+        })
+        .setOrigin(0.5)
+        .setAlpha(0.6),
+    );
+    for (const o of objets) (o as unknown as Phaser.GameObjects.Components.Depth).setDepth(50);
   }
 
   /** Une case à cocher cartoon : un rond vert coché ou vide, et son nom à côté. */
@@ -311,7 +498,7 @@ export class AccueilScene extends Phaser.Scene {
     nom: string,
     lire: () => boolean,
     ecrire: (v: boolean) => void,
-  ): void {
+  ): Phaser.GameObjects.Container {
     const hauteur = 56;
     const fond = this.add.graphics();
     const dessus = this.add.graphics();
@@ -371,5 +558,25 @@ export class AccueilScene extends Phaser.Scene {
         ease: 'Back.easeOut',
       });
     });
+    return bouton;
   }
+}
+
+/** Une petite roue dentée dessinée au trait, pour le bouton des réglages. */
+function dessinerRoue(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number): void {
+  const dents = 8;
+  const pts: Phaser.Types.Math.Vector2Like[] = [];
+  for (let i = 0; i < dents * 4; i++) {
+    const a = (i / (dents * 4)) * Math.PI * 2;
+    const dehors = i % 4 === 1 || i % 4 === 2;
+    const rr = dehors ? r : r * 0.74;
+    pts.push({ x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr });
+  }
+  g.fillStyle(0xb9c2cf, 1);
+  g.fillPoints(pts, true);
+  g.lineStyle(3.5, COULEURS.encre, 1);
+  g.strokePoints(pts, true);
+  g.fillStyle(COULEURS.papier, 1);
+  g.fillCircle(x, y, r * 0.32);
+  g.strokeCircle(x, y, r * 0.32);
 }

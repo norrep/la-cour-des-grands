@@ -32,12 +32,15 @@ export const FUN = {
     toucherCarte: ['Touche un élève : il se vante', 'Touche un élève : il raconte tout'],
   },
   choix: {
-    populaire: ['La Populaire claque des doigts : touche ta pioche, 2 copains rappliquent.'],
+    populaire: ['La Populaire claque des doigts : touche ta pioche, 3 copains rappliquent.'],
+    fouine: ['La Fouine sort des buissons avec un pote : touche ta pioche.'],
     chouchou: ['« Mon grand frère va venir ! » Glisse un 5 ou plus (cartes claires).'],
     rapporteuse: ['« Madaaame ! » Touche l’adversaire qui tremble : puni !'],
     contagieux: ['Atchoum ! Touche la pioche d’en face pour refiler le rhume.'],
     get delegue(): string[] {
-      return [`Mot d’excuse en main : touche ${surv.nom} pour l’éloigner, ou garde-le pour toi.`];
+      return [
+        `Mot d’excuse en main : touche le goûter où expédier ${surv.nom}, ou garde-le pour toi.`,
+      ];
     },
     banc: ['★ Banc : planqué sur le banc, il ne bouge plus d’un poil.'],
     cabanePerchee: ['★ Cabane perchée : touche ta pioche, un copain grimpe.'],
@@ -45,6 +48,8 @@ export const FUN = {
     buts: ['★ Buts : touche le petit (1 ou 2) à punir. Tir cadré !'],
     tobogganDepart: ['★ Toboggan : qui on fait glisser ? Touche-le.'],
     tobogganArrivee: ['★ Toboggan : il atterrit où ? Touche l’îlot.'],
+    bagarreurDepart: ['« Pousse-toi de là ! » Touche l’adversaire à bousculer, ou laisse tomber.'],
+    bagarreurArrivee: ['Il recule où ? Touche l’îlot vide.'],
   },
   fiche: {
     glisser: ['Hop, lâche-le sur un îlot jaune.', 'Vise un îlot jaune et lâche tout.'],
@@ -100,9 +105,12 @@ export const FUN = {
         `« C’est signé par le directeur ! » ${surv.Role} change de goûter.`,
       ];
     },
-    rappel: (b: Bande) => [`${BT(b)} rappelle un élève : « Reviens, on a besoin de toi ! »`],
+    rappel: (b: Bande) => [
+      `Bzzzt ! ${BT(b)} téléporte un Alien : le copain remonte dans la soucoupe… euh, dans la main.`,
+    ],
     repechage: (b: Bande) => [`${BT(b)} négocie le retour d’un puni. Promis, il sera sage.`],
     glissade: (role: RoleId) => [`Wiiiz ! ${R(role)} dévale le toboggan.`],
+    bousculade: (role: RoleId) => [`Pousse-toi ! ${R(role)} se fait bousculer.`],
     passe: (b: Bande) => [`${BT(b)} garde son pouvoir dans sa poche.`],
     region: (b: Bande, nom: string, n: number) => [
       `Miam ! ${BT(b)} ramasse ${min(nom)} : +${n} !`,

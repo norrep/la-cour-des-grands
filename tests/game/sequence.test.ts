@@ -3,7 +3,10 @@ import type { Evenement } from '../../src/engine/index';
 import {
   DUREE_ARRIVEE,
   DUREE_CONSEQUENCE,
+  DUREE_PLAQUAGE,
+  DUREE_PUNITION,
   ECART_CONSEQUENCES,
+  ECART_PUNITION,
   dureeAnimations,
   planAnimations,
   rondeParcourue,
@@ -34,16 +37,27 @@ const region: Evenement = {
 };
 
 describe('Mise en scène d’un coup', () => {
+  it('laisse le nuage du plaquage finir avant de redessiner', () => {
+    expect(dureeAnimations([{ ...pose, plaque: 'petit' }])).toBe(DUREE_PLAQUAGE);
+    expect(DUREE_PLAQUAGE).toBeGreaterThan(DUREE_ARRIVEE);
+  });
+
   it('joue l’arrivée, puis les conséquences l’une après l’autre', () => {
-    const plan = planAnimations([pose, cpe, region]);
+    const plan = planAnimations([pose, region, cpe]);
     expect(plan.map((e) => e.debut)).toEqual([
       0,
       DUREE_ARRIVEE,
       DUREE_ARRIVEE + ECART_CONSEQUENCES,
     ]);
-    expect(dureeAnimations([pose, cpe, region])).toBe(
-      DUREE_ARRIVEE + ECART_CONSEQUENCES + DUREE_CONSEQUENCE,
+    expect(dureeAnimations([pose, region, cpe])).toBe(
+      DUREE_ARRIVEE + ECART_CONSEQUENCES + DUREE_PUNITION,
     );
+  });
+
+  it('laisse voir le carton rouge avant la suite, et la marche du puni jusqu’au bout', () => {
+    const plan = planAnimations([pose, cpe, region]);
+    expect(plan.map((e) => e.debut)).toEqual([0, DUREE_ARRIVEE, DUREE_ARRIVEE + ECART_PUNITION]);
+    expect(dureeAnimations([pose, cpe, region])).toBe(DUREE_ARRIVEE + DUREE_PUNITION);
   });
 
   it('sans arrivée, la conséquence commence tout de suite', () => {
@@ -88,5 +102,15 @@ describe('La ronde de la surveillante', () => {
     const premiere = rondeParcourue(4, 2, 2);
     const seconde = rondeParcourue(4, 3, 1);
     expect(seconde[0]).toBe(premiere[premiere.length - 1]);
+  });
+
+  it('un 2e élève posé dans le même coup (DF.40) arrive après le premier', () => {
+    const deux: Evenement[] = [
+      { type: 'pose', tour: 1, bande: 'rouge', eleveId: 'a', role: 'chouchou', cible: 'P' },
+      { type: 'pose', tour: 1, bande: 'rouge', eleveId: 'b', role: 'grand', cible: 'Q' },
+    ];
+    const plan = planAnimations(deux);
+    expect(plan.map((p) => p.debut)).toEqual([0, DUREE_ARRIVEE]);
+    expect(dureeAnimations(deux)).toBe(2 * DUREE_ARRIVEE);
   });
 });

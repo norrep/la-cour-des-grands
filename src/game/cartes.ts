@@ -6,8 +6,10 @@
 import type Phaser from 'phaser';
 import type { CarteId } from '../data/cartes';
 import type { Rig } from './ui/marionnette';
+import type { IdSurveillant } from './ui/surveillant';
 import { RIG_JOSIANE } from './skins/cartoon/rig';
 import { avecVersion } from '../version';
+import { PIECES_PISCINE } from './ui/decorPiscine';
 
 export interface VisuelCarte {
   /** Clé de la texture du décor plein écran. */
@@ -17,7 +19,7 @@ export interface VisuelCarte {
   /** Cabane de la carte (sinon celles de la récré) : l'image et ses murs à teinter. */
   cabane?: { image: string; murs: string };
   /** Le surveillant : texture des pièces et leur rig. */
-  surveillant: { texture: string; rig: Rig };
+  surveillant: { texture: string; rig: Rig; id: IdSurveillant };
 }
 
 const RIG_MAITRE_NAGEUR: Rig = {
@@ -44,7 +46,7 @@ const RIG_CHEFTAINE: Rig = {
     brasG: { cadre: [290, 0, 221, 65], pivot: [216.5, 32.0], pos: [-91.5, -524.0] },
     brasD: { cadre: [527, 0, 222, 65], pivot: [4.5, 32.0], pos: [92.5, -524.0] },
     tronc: { cadre: [765, 0, 193, 321], pivot: [96.0, 312.0], pos: [0.0, -250.0] },
-    tete: { cadre: [974, 0, 265, 217], pivot: [130.0, 208.0], pos: [0.0, -562.0] },
+    tete: { cadre: [974, 0, 265, 212], pivot: [130.0, 208.0], pos: [0.0, -562.0] },
   },
 };
 
@@ -69,7 +71,7 @@ export function visuelCarte(carte: CarteId): VisuelCarte {
     return {
       decor: 'decor-cour',
       ilots: {},
-      surveillant: { texture: 'decor-josiane', rig: RIG_JOSIANE },
+      surveillant: { texture: 'decor-josiane', rig: RIG_JOSIANE, id: 'josiane' },
     };
   }
   return {
@@ -79,6 +81,7 @@ export function visuelCarte(carte: CarteId): VisuelCarte {
     surveillant: {
       texture: cle(carte, 'surveillant'),
       rig: carte === 'piscine' ? RIG_MAITRE_NAGEUR : RIG_CHEFTAINE,
+      id: carte === 'piscine' ? 'maitreNageur' : 'cheftaine',
     },
   };
 }
@@ -88,8 +91,13 @@ function fichiers(carte: CarteId): Record<string, string> {
   if (carte === 'cour-premier-jour') return {};
   const f: Record<string, string> = {
     [cle(carte, 'decor')]: `decor/${carte}.jpg`,
-    [cle(carte, 'cabane')]: `cartes/${carte}/cabane.png`,
-    [cle(carte, 'cabane-murs')]: `cartes/${carte}/cabane-murs.png`,
+    // Piscine : la base de chaque bande est un casier du vestiaire (DP.6).
+    [cle(carte, 'cabane')]: `cartes/${carte}/${carte === 'piscine' ? 'casier' : 'cabane'}.png`,
+    [cle(carte, 'cabane-murs')]:
+      `cartes/${carte}/${carte === 'piscine' ? 'casier-murs' : 'cabane-murs'}.png`,
+    ...(carte === 'piscine'
+      ? Object.fromEntries(PIECES_PISCINE.map((n) => [cle(carte, n), `cartes/${carte}/${n}.png`]))
+      : {}),
     [cle(carte, 'surveillant')]:
       `skins/dodu/${carte === 'piscine' ? 'maitre-nageur' : 'cheftaine'}.png`,
   };

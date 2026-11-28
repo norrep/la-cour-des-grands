@@ -5,11 +5,14 @@ import { cadrer } from '../ui/ecran';
 import { TEXTES } from '../../data/textes';
 import { avecVersion } from '../../version';
 import { chargerIncrustations } from '../ui/incrust';
+import { debloquerAudioAuPremierGeste } from '../sons';
 
 /** Clé du décor de la cour (image plein écran derrière le plateau). */
 export const DECOR = 'decor-cour';
 /** Mme Josiane, la surveillante, et les illustrations des îlots spéciaux (par équipement). */
 export const JOSIANE = 'decor-josiane';
+/** La main dessinée du guide du tuto (DJ.2). */
+export const MAIN_TUTO = 'tuto-main';
 /** Pièces illustrées du plateau (phase 2) : sans elles, le plateau est dessiné en code. */
 export const PLATEAU = {
   ilot: 'plateau-ilot',
@@ -51,8 +54,11 @@ export class ChargementScene extends Phaser.Scene {
   }
 
   preload(): void {
+    // Le son des vidéos de pouvoir passe par le contexte audio du jeu (DV.9).
+    debloquerAudioAuPremierGeste();
     this.load.image(DECOR, avecVersion('decor/cour.jpg'));
     this.load.image(JOSIANE, avecVersion('skins/dodu/josiane.png'));
+    this.load.image(MAIN_TUTO, avecVersion('tuto/main.png'));
     const fichiers: Record<keyof typeof PLATEAU, string> = {
       ilot: 'ilot',
       ilotSpecial: 'ilot-special',
@@ -85,6 +91,8 @@ export class ChargementScene extends Phaser.Scene {
       // Un skin qui ne se charge pas ne doit pas bloquer le jeu : retour aux jetons.
       choisirSkin('classique');
     });
-    void Promise.all([skin, chargerPolice()]).finally(() => this.scene.start('accueil'));
+    void Promise.all([skin, chargerPolice()]).finally(() => {
+      this.scene.start('accueil');
+    });
   }
 }
