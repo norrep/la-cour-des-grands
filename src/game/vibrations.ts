@@ -9,6 +9,7 @@ import type { SonId } from './sons';
 /** Motifs en millisecondes : vibre, pause, vibre… Les sons absents d'ici ne vibrent pas. */
 export const MOTIFS: Partial<Record<SonId, number | number[]>> = {
   bouton: 8,
+  survol: 6,
   prise: 10,
   pose: 18,
   glissade: 12,

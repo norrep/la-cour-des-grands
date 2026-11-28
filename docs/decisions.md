@@ -637,3 +637,6 @@ Piste 1 de l'audit du 28/11 (Clément : « go 1 ») : vibrations, transitions en
 - **DX.5 — Arrêt sur image au plaquage.** Au choc, tout se fige 90 ms sur une image d'impact (éclat blanc cerclé d'encre), puis la secousse, le nuage et les étoiles partent d'un coup.
 - **DX.6 — Boîte à goûters vivante.** Quand un goûter tombe dans la boîte, le score monte à ce moment-là (plus avant), la boîte saute en gigotant et des étoiles jaillissent. À un goûter de la victoire, le score passe en jaune et bat comme un cœur.
 - **DX.7 — Boutons en pâte à modeler.** Enfoncé, un bouton s'écrase ; relâché, il rebondit en gigotant (sur tous les écrans).
+- **DX.8 — Un « tic » sous le doigt.** Quand l'élève qu'on glisse passe au-dessus d'un nouvel îlot où il peut se poser, un tout petit son et une vibration très courte (6 ms) le disent, sans avoir à regarder.
+- **DX.9 — Sons qui varient.** Les sons des gestes répétés (prise, pose, plaquage, glissade, pioche, goûter, boutons, tic) changent un peu de hauteur à chaque fois (± 7 %). Les sons longs (victoire, sifflet, sonnerie) restent identiques.
+- **Main vivante** (idée proposée puis retirée) : les élèves des cartes respiraient, se balançaient et faisaient déjà des gestes (marionnettes, `animerMarionnette`). Faire cligner les yeux demanderait la position des yeux sur chaque dessin : pas fait.

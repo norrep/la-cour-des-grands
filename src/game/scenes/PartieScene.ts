@@ -3215,6 +3215,8 @@ export class PartieScene extends Phaser.Scene {
       if (vise !== dernierVise) {
         dernierVise = vise;
         effacerApercu();
+        // Un petit « tic » (son et vibration) : ici, on peut le lâcher (DX.8).
+        if (vise) jouerSon('survol');
         if (vise) {
           objetsApercu = this.montrerApercu(
             chouchou
