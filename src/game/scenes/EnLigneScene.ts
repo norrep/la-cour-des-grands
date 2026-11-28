@@ -21,6 +21,7 @@ import { ecrirePartieEnCours, lienInvitation, serveurParties } from '../enLigne/
 import type { AmiInvite } from '../enLigne/etapes';
 import { DECOR } from './ChargementScene';
 import type { DonneesPartie } from './AccueilScene';
+import { allerA } from '../ui/transitionScene';
 
 /**
  * Le jeu en ligne avant la partie : le menu (inviter, taper un code, reprendre), la salle
@@ -219,7 +220,7 @@ export class EnLigneScene extends Phaser.Scene {
   }
 
   private allerAccueil(): void {
-    this.scene.start('accueil');
+    allerA(this, 'accueil');
   }
 
   /** Le message à montrer, suivi d'une petite ligne technique pour nous aider à trouver la cause. */
@@ -299,7 +300,7 @@ export class EnLigneScene extends Phaser.Scene {
     const boutons: [string, () => void, number][] = [
       [
         TEXTES.enLigne.inviter,
-        () => this.scene.start('choix', { ...this.donnees, enLigne: { etape: 'hote' } }),
+        () => allerA(this, 'choix', { ...this.donnees, enLigne: { etape: 'hote' } }),
         invitation ? COULEURS.papier : COULEURS.jaune,
       ],
       [TEXTES.enLigne.jaiUnCode, () => this.montrerSaisie(), 0xc9d3ff],
@@ -342,7 +343,7 @@ export class EnLigneScene extends Phaser.Scene {
         y + 72,
         TEXTES.enLigne.accepter,
         () =>
-          this.scene.start('choix', {
+          allerA(this, 'choix', {
             ...this.donnees,
             enLigne: { etape: 'invite', code: invitation.code },
           }),
@@ -501,7 +502,7 @@ export class EnLigneScene extends Phaser.Scene {
         TEXTES.enLigne.inviterAmi,
         () => {
           const invite: AmiInvite = { id: ami.id, pseudo: ami.pseudo };
-          this.scene.start('choix', { ...this.donnees, enLigne: { etape: 'hote', ami: invite } });
+          allerA(this, 'choix', { ...this.donnees, enLigne: { etape: 'hote', ami: invite } });
         },
         COULEURS.jaune,
         LARGEUR / 2 + 170,
@@ -591,7 +592,7 @@ export class EnLigneScene extends Phaser.Scene {
         this.montrerSaisie(TEXTES.enLigne.codeFaux);
         return;
       }
-      this.scene.start('choix', { ...this.donnees, enLigne: { etape: 'invite', code } });
+      allerA(this, 'choix', { ...this.donnees, enLigne: { etape: 'invite', code } });
     };
     const champ = this.champTexte({
       indice: 'ABCDEF',
@@ -756,7 +757,7 @@ export class EnLigneScene extends Phaser.Scene {
       equipes,
       enLigne: { etape: 'partie', vue },
     };
-    this.scene.start('partie', donnees);
+    allerA(this, 'partie', donnees);
   }
 }
 

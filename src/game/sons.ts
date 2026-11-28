@@ -3,6 +3,7 @@
  * `FICHIERS_SONS`. En attendant, un petit bruitage synthétisé (provisoire) le remplace.
  */
 import { avecVersion } from '../version';
+import { vibrer } from './vibrations';
 
 export type SonId =
   | 'bouton'
@@ -181,6 +182,8 @@ export function dureeBruitage(id: SonId): number {
 
 /** Joue un son. Ne fait rien (sans erreur) si le son est coupé ou si l'audio est indisponible. */
 export function jouerSon(id: SonId): void {
+  // Les vibrations ont leur propre réglage : elles marchent aussi le son coupé (DX.1).
+  vibrer(id);
   if (!actifs) return;
   try {
     const fichier = FICHIERS_SONS[id];

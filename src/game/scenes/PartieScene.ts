@@ -114,6 +114,8 @@ import { choisirCarte } from '../../data/cartes';
 import { effacerIncrustations, jouerIncrust } from '../ui/incrust';
 import { prechargerVideos, videoEnMemoire } from '../videos';
 import { couchesPiscinePretes, poserDecorPiscine } from '../ui/decorPiscine';
+import { allerA } from '../ui/transitionScene';
+import { vibrer } from '../vibrations';
 
 const RAYON_ILOT = 48;
 /** Haut de la cour, à défaut de cabane en haut (fiche de la cour). */
@@ -214,6 +216,10 @@ export class PartieScene extends Phaser.Scene {
   private tweensCinematique = new Set<Phaser.Tweens.Tween>();
   /** Au dernier dessin, c'était à l'ordi (ou à l'ami) de jouer : pour le « À toi ! » (DL.7). */
   private etaitTourAdverse = false;
+  /** La main est distribuée en animé au prochain dessin du rang (DX.3). */
+  private distribuer = false;
+  /** La main remonte du repos au prochain dessin du rang : le tour revient au joueur (DX.3). */
+  private leverMain = false;
   /** Pouvoir dont la vidéo est passée à la pose : sa résolution, au coup suivant, ne la remontre
    * pas (DV.7). */
   private pouvoirDejaMontre: RoleId | null = null;
@@ -373,6 +379,9 @@ export class PartieScene extends Phaser.Scene {
     // Un toucher bref ouvre la fiche ; il faut bouger un peu le doigt pour glisser.
     this.input.dragDistanceThreshold = 12;
     if (this.enLigne) this.brancherEnLigne(this.enLigne);
+    // Partie lancée sans fiche de la cour (revanche, reprise, en ligne) : la main est distribuée.
+    this.distribuer = !this.presentation && !this.tutoIntro;
+    this.leverMain = false;
     this.rafraichir();
   }
 
@@ -472,6 +481,8 @@ export class PartieScene extends Phaser.Scene {
       const objet = o as unknown as { y: number };
       objet.y += MONTEE;
     }
+    const adverse = this.ctrl.phase === 'jeu' && this.tourOrdi;
+    if (this.etaitTourAdverse && !adverse && this.ctrl.phase === 'jeu') this.leverMain = true;
     // Plus de zone de notes : le rang reste toujours visible, et les explications viennent en
     // bulles près de ce qu'elles décrivent (demande de Clément).
     if (this.ctrl.phase === 'jeu' && this.tourOrdi) {
@@ -506,7 +517,6 @@ export class PartieScene extends Phaser.Scene {
     else this.dessinerConseil();
     if (this.tuto !== null && !this.aideOuverte) this.dessinerTuto(this.tuto);
     // Le tour revient au joueur : un « À toi ! » bien visible (DL.7).
-    const adverse = this.ctrl.phase === 'jeu' && this.tourOrdi;
     if (this.etaitTourAdverse && !adverse && this.ctrl.phase === 'jeu') this.tamponAToi();
     this.etaitTourAdverse = adverse;
   }
@@ -2777,6 +2787,17 @@ export class PartieScene extends Phaser.Scene {
     const avant = this.rangAvant?.bande === bande ? this.rangAvant : null;
     const portailBande = positionLieu(this.cour, bande, 'portail');
     let nouveaux = 0;
+    // Distribution ou main qui remonte : une seule fois, au premier dessin du rang qui suit. Sous
+    // un conseil, elle attend qu'on l'ait fermé, pour qu'on la voie.
+    const reporter =
+      this.animations && (this.distribuer || this.leverMain) && this.conseilAMontrer() !== null;
+    const distribuer = this.distribuer && this.animations && !reporter;
+    const lever = !distribuer && this.leverMain && this.animations && !auRepos && !reporter;
+    if (!reporter) {
+      this.distribuer = false;
+      this.leverMain = false;
+    }
+    if (distribuer && j.rang.length > 0) jouerSon('pioche');
     j.rang.forEach((el, i) => {
       const malade = j.infirmerie.includes(el.id);
       const cibles = !interactif
@@ -2834,7 +2855,72 @@ export class PartieScene extends Phaser.Scene {
             });
           },
         });
+      } else if (reporter) {
+        // En attendant la fin du conseil : main pas encore donnée, ou encore rangée.
+        if (this.distribuer) carte.setAlpha(0);
+        else if (!auRepos) carte.setY(carte.y + DESCENTE_REPOS).setAlpha(0.6);
+      } else if (distribuer) {
+        this.distribuerCarte(carte, i, portailBande);
+      } else if (lever) {
+        // La main rangée remonte, carte après carte, quand le tour revient au joueur.
+        const alpha = carte.alpha;
+        carte.setY(carte.y + DESCENTE_REPOS).setAlpha(0.6);
+        this.tweens.add({
+          targets: carte,
+          y: carte.y - DESCENTE_REPOS,
+          alpha,
+          delay: i * 45,
+          duration: 300,
+          ease: 'Back.easeOut',
+        });
       }
+    });
+  }
+
+  /**
+   * Une carte distribuée (DX.3) : elle sort de la pioche, petite et de travers, file à sa place
+   * en tournant, rebondit en s'écrasant un peu à l'arrivée. Les cartes partent l'une après
+   * l'autre, de gauche à droite, comme données par une main.
+   */
+  private distribuerCarte(carte: Phaser.GameObjects.Container, i: number, depart: Point): void {
+    const cible = { x: carte.x, y: carte.y, rotation: carte.rotation, alpha: carte.alpha };
+    const tourne = (i % 2 === 0 ? -1 : 1) * 0.7;
+    const delai = 120 + i * 85;
+    carte
+      .setPosition(depart.x, depart.y)
+      .setRotation(cible.rotation + tourne)
+      .setScale(0.45)
+      .setAlpha(0);
+    this.tweens.add({ targets: carte, alpha: cible.alpha, delay: delai, duration: 60 });
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      delay: delai,
+      duration: 420,
+      ease: 'Back.easeOut',
+      onStart: () => {
+        if (i > 0) vibrer('prise');
+      },
+      onUpdate: (tw) => {
+        const v = tw.getValue() ?? 0;
+        const w = Math.min(1, v);
+        carte.setPosition(
+          depart.x + (cible.x - depart.x) * w,
+          depart.y + (cible.y - depart.y) * v - Math.sin(w * Math.PI) * 90,
+        );
+        carte.setRotation(cible.rotation + tourne * (1 - v));
+        carte.setScale(0.45 + 0.55 * w);
+      },
+      onComplete: () => {
+        carte.setPosition(cible.x, cible.y).setRotation(cible.rotation).setScale(1);
+        this.tweens.add({
+          targets: carte,
+          scaleY: 0.88,
+          scaleX: 1.08,
+          duration: 70,
+          yoyo: true,
+        });
+      },
     });
   }
 
@@ -3472,6 +3558,7 @@ export class PartieScene extends Phaser.Scene {
           const lancer = (): void => {
             this.rangement = false;
             this.presentation = false;
+            this.distribuer = true;
             this.enPied = null;
             this.medaillonArrive = true;
             this.rafraichir();
@@ -3572,6 +3659,7 @@ export class PartieScene extends Phaser.Scene {
         TEXTES.boutons.pret(b),
         () => {
           this.ctrl.reprendre();
+          this.distribuer = true;
           this.rafraichir();
         },
         { largeur: 440, hauteur: 92, taille: 32, couleur: COULEURS.jaune },
@@ -3687,17 +3775,23 @@ export class PartieScene extends Phaser.Scene {
   }
 
   /** Bulle de conseil pour débuter : un seul à la fois, à fermer avant de jouer. */
-  private dessinerConseil(): void {
-    if (!this.conseilsActifs || this.tourOrdi) return;
+  /** Le conseil qui va s'afficher par-dessus la cour, s'il y en a un. */
+  private conseilAMontrer(): ReturnType<typeof prochainConseil> {
+    if (!this.conseilsActifs || this.tourOrdi || this.aideOuverte) return null;
     const bande = this.bandeActive;
-    const tour = this.etat.tour;
-    const id = prochainConseil(
+    return prochainConseil(
       this.etat,
       this.ctrl.phase,
       this.conseilsVus[bande],
-      this.tourDernierConseil[bande] === tour,
+      this.tourDernierConseil[bande] === this.etat.tour,
     );
+  }
+
+  private dessinerConseil(): void {
+    const id = this.conseilAMontrer();
     if (!id) return;
+    const bande = this.bandeActive;
+    const tour = this.etat.tour;
     const C = TEXTES.conseils;
     this.voile(0.45);
     const x0 = 40;
@@ -5031,7 +5125,7 @@ export class PartieScene extends Phaser.Scene {
           // Revanche : même carte, mêmes bandes, sans repasser par la fiche. En ligne, on
           // rouvre une partie et on la propose au même ami (choix de la carte et de la bande).
           rejouer: () => (this.enLigne ? void this.revancheEnLigne() : this.revanche()),
-          accueil: () => this.scene.start('accueil'),
+          accueil: () => allerA(this, 'accueil'),
           bouton: (x, y, t, f, st) => creerBouton(this, x, y, t, f, st),
         },
         entree,
@@ -5233,6 +5327,7 @@ export class PartieScene extends Phaser.Scene {
       TEXTES_TUTO.commencer,
       () => {
         this.tutoIntro = false;
+        this.distribuer = true;
         this.rafraichir();
       },
       { largeur: 340, hauteur: 84, taille: 34, couleur: COULEURS.jaune },
@@ -5314,9 +5409,9 @@ export class PartieScene extends Phaser.Scene {
         // La première vraie partie : contre l'ordi facile, on choisit sa carte et sa bande.
         const d: DonneesPartie = { ...this.donnees, graine: Date.now(), ordi: 'facile' };
         delete d.tuto;
-        this.scene.start('choix', d);
+        allerA(this, 'choix', d);
       } else {
-        this.scene.restart({ ...this.donnees, graine: Date.now(), tuto: lecon + 1 });
+        allerA(this, 'partie', { ...this.donnees, graine: Date.now(), tuto: lecon + 1 });
       }
     };
     const yb = y0 + h - (derniere ? 150 : 64);
@@ -5343,7 +5438,7 @@ export class PartieScene extends Phaser.Scene {
             LARGEUR / 2,
             yb + 92,
             TEXTES_TUTO.accueilRetour,
-            () => this.scene.start('accueil'),
+            () => allerA(this, 'accueil'),
             {
               largeur: 260,
               hauteur: 64,
@@ -5392,14 +5487,14 @@ export class PartieScene extends Phaser.Scene {
   /** On passe le tuto : il ne sera plus proposé, retour à l'accueil. */
   private quitterTuto(): void {
     ecrireTutoAFaire(false);
-    this.scene.start('accueil');
+    allerA(this, 'accueil');
   }
 
   /** Revanche en solo ou à deux : la même partie, nouvelle donne, tout de suite. */
   private revanche(): void {
     const donnees: DonneesPartie = { ...this.donnees, graine: Date.now(), revanche: true };
     delete donnees.reprise;
-    this.scene.restart(donnees);
+    allerA(this, 'partie', donnees);
   }
 
   /**
@@ -5418,7 +5513,7 @@ export class PartieScene extends Phaser.Scene {
       ami = undefined;
     }
     const enLigne: EtapeEnLigne = ami ? { etape: 'hote', ami } : { etape: 'menu' };
-    this.scene.start(ami ? 'choix' : 'enLigne', { ...this.donnees, enLigne });
+    allerA(this, ami ? 'choix' : 'enLigne', { ...this.donnees, enLigne });
   }
 
   /**

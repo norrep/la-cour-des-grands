@@ -29,6 +29,9 @@ export const lireConseils = (): boolean => lire(CLE_CONSEILS);
 export const ecrireConseils = (oui: boolean): void => ecrire(CLE_CONSEILS, oui);
 export const lireSons = (): boolean => lire(CLE_SONS);
 export const ecrireSons = (oui: boolean): void => ecrire(CLE_SONS, oui);
+const CLE_VIBRATIONS = 'cour-des-grands.vibrations';
+export const lireVibrations = (): boolean => lire(CLE_VIBRATIONS);
+export const ecrireVibrations = (oui: boolean): void => ecrire(CLE_VIBRATIONS, oui);
 
 const CLE_SKIN = 'cour-des-grands.skin';
 const memoireTexte = new Map<string, string>();

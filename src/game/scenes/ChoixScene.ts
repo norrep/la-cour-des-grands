@@ -21,6 +21,7 @@ import { jouerSon } from '../sons';
 import { avecVersion } from '../../version';
 import { DECOR, JOSIANE } from './ChargementScene';
 import type { DonneesPartie } from './AccueilScene';
+import { allerA } from '../ui/transitionScene';
 
 const APERCU = (id: CarteId): string => `apercu-${id}`;
 
@@ -101,9 +102,9 @@ export class ChoixScene extends Phaser.Scene {
   /** Revenir avant le choix de la carte : à l'accueil, ou au menu du jeu en ligne. */
   private sortir(): void {
     if (this.donnees.enLigne) {
-      this.scene.start('enLigne', { ...this.donnees, enLigne: { etape: 'menu' } });
+      allerA(this, 'enLigne', { ...this.donnees, enLigne: { etape: 'menu' } });
     } else {
-      this.scene.start('accueil');
+      allerA(this, 'accueil');
     }
   }
 
@@ -528,7 +529,7 @@ export class ChoixScene extends Phaser.Scene {
   private choisir(id: EquipeId): void {
     const enLigne = this.donnees.enLigne;
     if (enLigne?.etape === 'invite') {
-      this.scene.start('enLigne', {
+      allerA(this, 'enLigne', {
         ...this.donnees,
         enLigne: { etape: 'rejoindre', code: enLigne.code, equipe: id },
       });
@@ -536,7 +537,7 @@ export class ChoixScene extends Phaser.Scene {
     }
     if (enLigne) {
       // L'hôte ouvre la partie avec sa bande ; l'ami choisira la sienne en arrivant.
-      this.scene.start('enLigne', {
+      allerA(this, 'enLigne', {
         ...this.donnees,
         carte: this.carte,
         equipes: { rouge: id, bleu: id },
@@ -571,6 +572,6 @@ export class ChoixScene extends Phaser.Scene {
       preparerCarte(this, this.carte),
     ]);
     const donnees: DonneesPartie = { ...this.donnees, carte: this.carte, equipes };
-    this.scene.start('partie', donnees);
+    allerA(this, 'partie', donnees);
   }
 }
