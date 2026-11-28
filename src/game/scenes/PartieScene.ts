@@ -146,6 +146,8 @@ const ANNONCE = 130;
 const DELAI_VIDEO_POSE = 650;
 /** Vol d'une carte du portail jusqu'au rang (ms). */
 const DUREE_ARRIVEE_CARTE = 650;
+/** Ombre de l'élève tenu : au sol, sous ses pieds, un peu à droite du doigt pour rester visible. */
+const DECALAGE_OMBRE = { x: 34, y: -6 };
 
 type Texte = Phaser.GameObjects.Text;
 
@@ -225,6 +227,10 @@ export class PartieScene extends Phaser.Scene {
   private pouvoirDejaMontre: RoleId | null = null;
   /** Cases des cartables (pour y faire voler les goûters ramassés). */
   private cartables: Record<Bande, Point[]> = { rouge: [], bleu: [] };
+  /** Boîte à goûters affichée de chaque bande : elle saute quand un goûter y tombe (DX.6). */
+  private boitesGouter: Partial<
+    Record<Bande, { boite: Phaser.GameObjects.Container; score: Texte; points: number; n: number }>
+  > = {};
   /** Tour affiché par la pendule (pour faire avancer l'aiguille quand il change). */
   private tourHorloge = 0;
   /** Le médaillon du surveillant sur la cour (DS.1), pour le faire réagir et marcher. */
@@ -2124,30 +2130,97 @@ export class PartieScene extends Phaser.Scene {
    * Plus de cases : le nombre de goûters à ramasser se lit d'un coup d'œil.
    */
   private dessinerCartable(bande: Bande, cx: number, cy: number, points: number): void {
-    const g = this.ajouter(this.add.graphics());
+    // Tout est dessiné autour du centre de la boîte, pour qu'elle puisse sauter sur place (DX.6).
+    const g = this.add.graphics();
     const couleur = equipeDe(bande).couleur;
     const n = Math.max(1, this.cour.seuilBonsPoints);
     const l = 150;
-    forme(g, contourRect(cx - l / 2, cy - 22, l, 54, 27, graineDe(cx, cy)), {
+    forme(g, contourRect(-l / 2, -22, l, 54, 27, graineDe(cx, cy)), {
       remplissage: couleur,
       ombre: 4,
       trait: 4,
     });
+    const enfants: Phaser.GameObjects.GameObject[] = [g];
     const [cible] = this.casesCartable(bande, cx, cy);
     if (cible) {
       const icone = cleGouter(1);
       if (this.textures.exists(icone)) {
-        this.ajouter(this.add.image(cible.x, cible.y, icone).setScale(60 / 512));
+        enfants.push(this.add.image(cible.x - cx, cible.y - cy, icone).setScale(60 / 512));
       } else {
-        this.dessinerBiscuit(g, cible.x, cible.y, 16);
+        this.dessinerBiscuit(g, cible.x - cx, cible.y - cy, 16);
       }
     }
-    this.texte(cx + 22, cy + 5, `${Math.min(points, n)} / ${n}`, 30, '#ffffff', {
-      fontStyle: '700',
-      stroke: '#2b2228',
-      strokeThickness: 6,
-    }).setOrigin(0.5);
+    const score = this.add
+      .text(22, 5, `${Math.min(points, n)} / ${n}`, {
+        fontFamily: POLICE,
+        fontSize: '30px',
+        color: '#ffffff',
+        fontStyle: '700',
+        stroke: '#2b2228',
+        strokeThickness: 6,
+      })
+      .setOrigin(0.5);
+    enfants.push(score);
+    const boite = this.ajouter(this.add.container(cx, cy, enfants));
+    this.boitesGouter[bande] = { boite, score, points: Math.min(points, n), n };
+    // Plus qu'un goûter à ramasser : le score bat comme un cœur, « encore un ! ».
+    if (points === n - 1 && this.animations) this.battre(score);
     this.cartables[bande] = this.casesCartable(bande, cx, cy);
+  }
+
+  /** Le score bat doucement en rouge et jaune : il ne manque plus qu'un goûter (DX.6). */
+  private battre(score: Texte): void {
+    score.setColor('#ffe066');
+    this.tweens.add({
+      targets: score,
+      scale: 1.22,
+      duration: 330,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+  }
+
+  /** Un goûter tombe dans la boîte : le score monte, la boîte saute, des étoiles jaillissent (DX.6). */
+  private gouterArrive(bande: Bande): void {
+    const b = this.boitesGouter[bande];
+    if (!b?.boite.active) return;
+    b.points = Math.min(b.n, b.points + 1, this.etat.joueurs[bande].bonsPoints);
+    b.score.setText(`${b.points} / ${b.n}`);
+    this.tweens.killTweensOf(b.boite);
+    b.boite.setScale(1);
+    this.tweens.add({
+      targets: b.boite,
+      scaleX: { from: 1.3, to: 1 },
+      scaleY: { from: 0.8, to: 1 },
+      duration: 520,
+      ease: 'Elastic.easeOut',
+      easeParams: [1.2, 0.45],
+    });
+    for (let k = 0; k < 6; k++) {
+      const a = -Math.PI / 2 + (k - 2.5) * 0.5;
+      const etoile = this.texte(b.boite.x, b.boite.y, '★', 22, '#ffe066', {
+        stroke: COULEURS.texteSombre,
+        strokeThickness: 4,
+      })
+        .setOrigin(0.5)
+        .setDepth(20);
+      this.tweens.add({
+        targets: etoile,
+        x: b.boite.x + Math.cos(a) * 80,
+        y: b.boite.y + Math.sin(a) * 50 + 30,
+        angle: 180,
+        scale: 0.5,
+        alpha: 0,
+        duration: 520,
+        ease: 'Quad.easeOut',
+        onComplete: () => etoile.destroy(),
+      });
+    }
+    if (b.points === b.n - 1) {
+      this.tweens.killTweensOf(b.score);
+      this.battre(b.score);
+    }
   }
 
   /** Un petit biscuit rond : la case pleine d'un cartable, ou le goûter qui vole vers lui. */
@@ -3111,6 +3184,8 @@ export class PartieScene extends Phaser.Scene {
     let doigt = { x: carte.x, y: carte.y };
     // Pastille sous l'élève tenu : l'îlot où il tombera si on le lâche maintenant.
     let survol: Phaser.GameObjects.Arc | null = null;
+    // Ombre portée de l'élève soulevé (DX.4) : elle suit le doigt avec un peu de retard.
+    let ombre: Phaser.GameObjects.Ellipse | null = null;
     // Aperçu du coup sous le doigt : plaquage, goûters, chemin, victoire.
     let dernierVise: string | null = null;
     let objetsApercu: Phaser.GameObjects.GameObject[] = [];
@@ -3123,6 +3198,15 @@ export class PartieScene extends Phaser.Scene {
     };
     const animer = (_t: number, delta: number): void => {
       pantin?.suivre(doigt.x, doigt.y, Math.min(delta, 50) / 1000);
+      if (ombre) {
+        const k = Math.min(1, delta / 60);
+        const ox = doigt.x + DECALAGE_OMBRE.x;
+        const oy = doigt.y + DECALAGE_OMBRE.y;
+        ombre.setPosition(ombre.x + (ox - ombre.x) * k, ombre.y + (oy - ombre.y) * k);
+        // Plus le doigt va vite, plus l'ombre s'étire.
+        const v = Math.min(1, Math.abs(ox - ombre.x) / 40);
+        ombre.setScale(1 + v * 0.35, 1 - v * 0.2);
+      }
       const vise = noeudSous(this.cour, cibles, { x: doigt.x, y: doigt.y - VISEE }, RAYON_DEPOT);
       if (survol) {
         survol.setVisible(vise !== null);
@@ -3150,6 +3234,8 @@ export class PartieScene extends Phaser.Scene {
       pantin = null;
       survol?.destroy();
       survol = null;
+      ombre?.destroy();
+      ombre = null;
     };
 
     carte.on('dragstart', (p: Phaser.Input.Pointer) => {
@@ -3178,6 +3264,16 @@ export class PartieScene extends Phaser.Scene {
           repeat: -1,
           ease: 'Sine.easeInOut',
         });
+        ombre = this.ajouter(
+          this.add.ellipse(
+            doigt.x + DECALAGE_OMBRE.x,
+            doigt.y + DECALAGE_OMBRE.y,
+            84,
+            24,
+            COULEURS.encre,
+            0.22,
+          ),
+        );
         pantin = new PantinVisuel(this, el, doigt.x, doigt.y);
         this.ajouter(pantin.conteneur);
         this.events.on('update', animer);
@@ -4135,12 +4231,28 @@ export class PartieScene extends Phaser.Scene {
   private plaquage(id: string, badge: Phaser.GameObjects.Container, role: RoleId): void {
     const p = this.pos(id);
     jouerSon('plaque');
-    this.secousse(0.014, 240);
+    // Arrêt sur image (DX.5) : tout se fige 90 ms sur une image de choc (éclat blanc cerclé
+    // d'encre), puis la secousse et le reste partent d'un coup : le choc a du poids.
+    if (this.animations) {
+      this.tweens.timeScale = 0;
+      const eclat = this.ajouter(this.add.graphics());
+      const pts: Point[] = [];
+      for (let k = 0; k < 20; k++) {
+        const r = k % 2 === 0 ? 92 : 46;
+        const a = (k / 20) * Math.PI * 2 + 0.1;
+        pts.push({ x: p.x + Math.cos(a) * r, y: p.y - 10 + Math.sin(a) * r * 0.8 });
+      }
+      forme(eclat, pts, { remplissage: 0xffffff, trait: 5 });
+      this.time.delayedCall(90, () => {
+        eclat.destroy();
+        this.tweens.timeScale = 1;
+        this.secousse(0.016, 260);
+      });
+    } else {
+      this.secousse(0.014, 240);
+    }
     // Le nuage de bagarre, par-dessus l'îlot (DF.38).
     jouerIncrust(this, 'plaquage', p.x, p.y - 10, 260);
-    // Arrêt sur image : tout se fige un très court instant, ça donne du poids au choc.
-    this.tweens.timeScale = 0.05;
-    this.time.delayedCall(70, () => (this.tweens.timeScale = 1));
     // L'adversaire plaqué : son badge s'aplatit sous l'élève, avec des étoiles qui tournent.
     const adv = this.bandeActive === 'rouge' ? 'bleu' : 'rouge';
     const plaqueBadge = this.ajouter(creerBadge(this, adv, role, 40));
@@ -4526,6 +4638,7 @@ export class PartieScene extends Phaser.Scene {
         biscuit.setVisible(true);
         this.volerEnCloche(biscuit, c, { x: cible.x, y: cible.y + MONTEE }, 700, () => {
           this.secousse(0.003, 80);
+          this.gouterArrive(bande);
         });
       });
     }
