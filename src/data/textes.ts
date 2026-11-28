@@ -156,7 +156,50 @@ export const TEXTES = {
     aToi: 'À toi de jouer !',
     auTourAmi: (nom?: string | null) => (nom ? `Au tour de ${nom}` : 'Au tour de ton ami'),
     envoi: 'C’est envoyé…',
-    temps: (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`,
+    temps: (s: number) =>
+      s >= 3600
+        ? `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`
+        : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`,
+    /** Une durée à lire d'un coup d'œil (« Mes parties ») : 23 h, 1 h 05, 12 min. */
+    duree: (s: number) =>
+      s >= 3 * 3600
+        ? `${Math.floor(s / 3600)} h`
+        : s >= 3600
+          ? `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`
+          : `${Math.max(1, Math.ceil(s / 60))} min`,
+    /** Comment on joue (DM.1). */
+    modeTitre: 'Comment on joue ?',
+    modeDirect: 'En direct',
+    modeDirectDetail: 'Vous jouez en même temps,\n2 minutes par tour.',
+    modeTour: 'Chacun son tour',
+    modeTourDetail:
+      'Joue ton coup quand tu veux.\n24 h par tour : après, l’ordi joue\npour celui qui n’est pas revenu.',
+    /** « Mes parties » (DM.4). */
+    mesParties: 'Mes parties',
+    mesPartiesBouton: (n: number) => (n > 0 ? `Mes parties (${n} à toi)` : 'Mes parties'),
+    aucunePartie: 'Pas de partie en cours.\nInvite un ami !',
+    contre: (nom?: string | null) => (nom ? `Contre ${nom}` : 'Contre ton ami'),
+    attenteSans: 'Partie ouverte',
+    ligneATon: (reste: string | null) =>
+      reste ? `À toi de jouer ! · encore ${reste}` : 'À toi de jouer !',
+    ligneATonOrdi: (nom?: string | null) => `À toi ! (l’ordi joue pour ${nom ?? 'ton ami'})`,
+    ligneEnRetard: 'À toi de jouer ! Vite, le temps est passé',
+    ligneALui: (nom: string | null | undefined, reste: string | null) =>
+      `Au tour de ${nom ?? 'ton ami'}${reste ? ` · encore ${reste}` : ''}`,
+    ligneOrdiPour: (nom?: string | null) => `L’ordi joue pour ${nom ?? 'ton ami'}`,
+    ligneAttente: (code: string) => `On l’attend · code ${code}`,
+    ligneRemplace: 'L’ordi joue à ta place',
+    ligneGagne: 'Gagné !',
+    lignePerdu: 'Perdu…',
+    ligneAnnulee: 'Partie annulée',
+    /** En partie, chacun son tour : quitter sans abandonner. */
+    plusTard: 'Mes parties',
+    fermerJeu: 'Tu peux fermer le jeu :\nla partie commence quand ton ami arrive.',
+    ordiPour: (nom?: string | null) => `L’ordi joue pour ${nom ?? 'ton ami'}…`,
+    ordiToi: 'L’ordi joue à ta place',
+    auTourOrdi: (nom?: string | null) => `Au tour de l’ordi (pour ${nom ?? 'ton ami'})`,
+    ordiArrive: (nom?: string | null) =>
+      `${nom ?? 'Ton ami'} n’est pas revenu à temps : l’ordi joue pour lui.`,
     gagnant: (moi: boolean, nom?: string | null) => (moi ? 'Ta bande' : (nom ?? 'Ton ami')),
     raison: { abandon: 'gagne par abandon.', temps: 'gagne : le temps était écoulé.' },
     /** Abandonner une partie en ligne (depuis l'aide « ? »). */
@@ -195,6 +238,7 @@ export const TEXTES = {
       soi_meme: 'C’est ton propre code !',
       pas_ami: 'Ce joueur n’est pas dans tes amis.',
       finie: 'La partie est déjà terminée.',
+      remplace: 'Tu n’es pas revenu à temps : l’ordi joue à ta place.',
       reseau: 'Pas de réseau. On réessaie dès que ça revient.',
       delai: 'Le serveur ne répond pas. Vérifie ta connexion et réessaie.',
       connexion_fermee:
