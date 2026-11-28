@@ -143,8 +143,13 @@ def humanoide(img):
         tete = np.zeros_like(a)
         for k in range(1, n):
             ys, xs = np.nonzero(lab == k)
-            if ys.min() < by0 - marge and ys.max() < by1 and xs.min() > tx0 - (tx1 - tx0):
+            # (un objet tenu au bout du bras, plus loin que la largeur du corps, n'en est pas)
+            if ys.min() < by0 - marge and ys.max() < by1 and xs.min() > tx0 - (tx1 - tx0) and xs.max() < tx1 + (tx1 - tx0):
                 tete |= lab == k
+        # Au-dessus des bras, près du corps, tout est la tête : une antenne en spirale n'est que du trait.
+        haut_tete = np.zeros_like(a)
+        haut_tete[: by0 - marge, max(0, tx0 - (tx1 - tx0)) : tx1 + (tx1 - tx0)] = True
+        tete |= haut_tete & a
         noyau = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * TRAIT + 1, 2 * TRAIT + 1))
         tete = (cv2.dilate(tete.astype(np.uint8), noyau) > 0) & a
         menton = int(np.nonzero(tete[:, milieu])[0].max())
@@ -166,8 +171,24 @@ def humanoide(img):
         for nom in ['brasG', 'brasD']:
             pieces.pop(nom)
         bras_seuls = reste & ~corps
-        piece('brasG', by0 - marge, by1 + marge, 0, tx0 + marge, (tx0 + marge * 0.5, ym), bras_seuls)
-        piece('brasD', by0 - marge, by1 + marge, tx1 - marge, w, (tx1 - marge * 0.5, ym), bras_seuls)
+        # Un objet tenu à la main (télécommande…) dépasse la bande des bras : on garde tout ce qui
+        # est relié au bras, au-dessus des hanches.
+        loin = np.zeros_like(a)
+        loin[:entre, : tx0 - marge] = True
+        loin[:entre, tx1 + marge :] = True
+        n2, lab2 = cv2.connectedComponents((bras_seuls & loin & ~tete).astype(np.uint8), connectivity=8)
+        tenu = np.zeros_like(a)
+        for k in range(1, n2):
+            ys, xs = np.nonzero(lab2 == k)
+            if len(ys) > 200 and ys.min() < by1 + marge and ys.max() >= by0 - marge:
+                tenu |= lab2 == k
+        haut_b, bas_b = int(np.nonzero(tenu.any(1))[0].min()), int(np.nonzero(tenu.any(1))[0].max()) + 1
+        bande_b = np.zeros_like(a)
+        bande_b[by0 - marge : by1 + marge] = True
+        bras_seuls &= bande_b | tenu
+        y_b0, y_b1 = min(by0 - marge, haut_b), max(by1 + marge, bas_b)
+        piece('brasG', y_b0, y_b1, 0, tx0 + marge, (tx0 + marge * 0.5, ym), bras_seuls)
+        piece('brasD', y_b0, y_b1, tx1 - marge, w, (tx1 - marge * 0.5, ym), bras_seuls)
         # Bout du bras arrondi autour de l'épaule (DT.5) : coupé droit, ses coins dépassaient du
         # tronc quand le bras pend. Arrondi et cerclé d'encre, il tourne sans rien montrer.
         rayon = (by1 - by0) / 2 + TRAIT / 2

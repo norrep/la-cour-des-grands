@@ -50,6 +50,8 @@ export type Caractere =
   | 'contagieux'
   | 'delegue'
   | 'fouine'
+  | 'bagarreur'
+  | 'teleporteur'
   | 'surveillante';
 
 /** Bras au repos : presque le long du corps, un peu écartés. */
@@ -476,6 +478,26 @@ const PROFILS: Record<Caractere, Profil> = {
     bras: [0.1, 1.8],
     tete: -0.1,
     gestes: ['regard', 'regard', 'frisson'],
+    pause: [2, 4],
+  },
+  // Bagarreur : sautille sur place comme un boxeur, bombe le torse, tape du pied.
+  bagarreur: {
+    souffle: [0.008, 3],
+    balance: [0.03, 2.4],
+    bras: [0.12, 3],
+    fond: (t, o) => {
+      o.saut -= Math.abs(Math.sin(t * 4)) * 0.012;
+    },
+    gestes: ['bombe', 'tape', 'saut'],
+    pause: [2, 4],
+  },
+  // Téléporteur : surexcité, grésille (frisson), regarde où il va atterrir.
+  teleporteur: {
+    souffle: [0.008, 3.2],
+    balance: [0.04, 2],
+    bras: [0.12, 2.6],
+    tete: 0.05,
+    gestes: ['frisson', 'regard', 'saut'],
     pause: [2, 4],
   },
   // Mme Josiane : surveille sans relâche, note tout, gronde du doigt, désigne les coupables.

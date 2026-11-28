@@ -336,7 +336,7 @@ interface Profil {
   pause: [number, number];
 }
 
-const PROFILS: Record<Caractere, Profil> = {
+const PROFILS: Record<Exclude<Caractere, 'bagarreur' | 'teleporteur'>, Profil> = {
   // Grand : mou et nonchalant, se balance lentement, bâille.
   grand: {
     souffle: [0.02, 1.4],
@@ -432,7 +432,8 @@ export function animerVer(
   porteur: Phaser.GameObjects.GameObject,
   o: { caractere: Caractere; calme?: boolean },
 ): void {
-  const profil = PROFILS[o.caractere];
+  // Les Vers n'ont pas de rôle signature ; par sécurité, un rôle sans profil prend celui du Grand.
+  const profil = PROFILS[o.caractere as keyof typeof PROFILS] ?? PROFILS.grand;
   const doux = o.calme ? 0.6 : 1;
   const phase = phaseDe(`${v.cle}/${o.caractere}`);
   const pause = () => (profil.pause[0] + Math.random() * profil.pause[1]) * 1000;

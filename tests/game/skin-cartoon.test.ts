@@ -8,7 +8,8 @@ const PIECES = ['jambeG', 'jambeD', 'brasG', 'brasD', 'tronc', 'tete'] as const;
 
 describe('Skin Cartoon (marionnettes)', () => {
   it('a une texture et une marionnette pour chaque rôle dans les deux bandes', () => {
-    for (const { id } of ROLES) {
+    // Les 8 rôles, et le rôle signature des Écoliers (DS.7), dessiné en rouge et en bleu.
+    for (const id of [...ROLES.map((r) => r.id), 'bagarreur']) {
       for (const b of BANDES) {
         const nom = `${b}-${id}`;
         const f = `public/skins/dodu/${nom}.png`;
@@ -40,6 +41,6 @@ describe('Skin Cartoon (marionnettes)', () => {
   });
 
   it("n'a pas de marionnette en trop", () => {
-    expect(Object.keys(RIGS)).toHaveLength(ROLES.length * BANDES.length);
+    expect(Object.keys(RIGS)).toHaveLength((ROLES.length + 1) * BANDES.length);
   });
 });

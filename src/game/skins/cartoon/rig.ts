@@ -214,6 +214,32 @@ export const RIGS: Record<string, Rig> = {
       tete: { cadre: [959, 0, 260, 195], pivot: [130.7, 194.8], pos: [-0.2, -535.6] },
     },
   },
+  'rouge-bagarreur': {
+    hauteur: 748,
+    bras: 69.0,
+    main: [-188.5, 0.0],
+    pieces: {
+      jambeG: { cadre: [0, 0, 151, 241], pivot: [95.0, 9.0], pos: [-56.0, -232.0] },
+      jambeD: { cadre: [167, 0, 154, 241], pivot: [56.0, 9.0], pos: [56.0, -232.0] },
+      brasG: { cadre: [337, 0, 193, 82], pivot: [188.5, 43.0], pos: [-106.5, -498.0] },
+      brasD: { cadre: [546, 0, 191, 82], pivot: [4.5, 43.0], pos: [107.5, -498.0] },
+      tronc: { cadre: [753, 0, 223, 319], pivot: [111.0, 310.0], pos: [0.0, -232.0] },
+      tete: { cadre: [992, 0, 237, 210], pivot: [119.0, 206.0], pos: [0.0, -542.0] },
+    },
+  },
+  'bleu-bagarreur': {
+    hauteur: 748,
+    bras: 69.0,
+    main: [-188.5, 0.0],
+    pieces: {
+      jambeG: { cadre: [0, 0, 151, 241], pivot: [95.0, 9.0], pos: [-56.0, -232.0] },
+      jambeD: { cadre: [167, 0, 154, 241], pivot: [56.0, 9.0], pos: [56.0, -232.0] },
+      brasG: { cadre: [337, 0, 193, 82], pivot: [188.5, 43.0], pos: [-106.5, -498.0] },
+      brasD: { cadre: [546, 0, 191, 82], pivot: [4.5, 43.0], pos: [107.5, -498.0] },
+      tronc: { cadre: [753, 0, 223, 319], pivot: [111.0, 310.0], pos: [0.0, -232.0] },
+      tete: { cadre: [992, 0, 237, 210], pivot: [119.0, 206.0], pos: [0.0, -542.0] },
+    },
+  },
 };
 
 /** Mme Josiane, la surveillante (texture `public/skins/dodu/josiane.png`), avec coudes et cahier. */

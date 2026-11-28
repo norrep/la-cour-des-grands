@@ -33,11 +33,11 @@ const RAYON_BUSTE = 150;
 /** Tenu par la main gauche, le corps penche vers la droite : la grosse tête ne cache pas le bras. */
 const PENCHE = 0.45;
 /**
- * Pose et attaches d'un rôle : un rôle signature (DS.1) reprend, en attendant son propre dessin,
- * celui du rôle qu'il remplace, avec son chiffre repeint en or sur le débardeur (DS.5) :
- * `<préfixe>-<rôle signature>.png`, mêmes pièces aux mêmes places.
+ * Pose et attaches d'un rôle. Les rôles signature (DS.1) ont leur propre dessin (DS.7) ; un rôle
+ * sans marionnette à son nom reprend celle du rôle qu'il remplace.
  */
-const dessin = roleRemplace;
+const dessin = (prefixe: string, role: RoleId): string =>
+  (RIGS[`${prefixe}-${role}`] ?? RIGS_EQUIPES[`${prefixe}-${role}`]) ? role : roleRemplace(role);
 /** Nom de l'image d'un élève : préfixe de l'équipe qui joue ce camp (DB.1), puis le rôle. */
 const nom = (bande: Bande, role: RoleId) => `${equipeDe(bande).prefixe}-${role}`;
 const cle = (bande: Bande, role: RoleId) => `dodu-${nom(bande, role)}`;
@@ -48,7 +48,8 @@ const cleCorps = (bande: Bande, role: RoleId) => `${cle(bande, role)}-corps`;
 function rig(bande: Bande, role: RoleId): Rig {
   // Une tenue miroir reprend les attaches de la tenue dont elle est recolorée (DE.1).
   const t = equipeDe(bande);
-  const n = `${t.rig ?? t.prefixe}-${dessin(role)}`;
+  const p = t.rig ?? t.prefixe;
+  const n = `${p}-${dessin(p, role)}`;
   const r = RIGS[n] ?? RIGS_EQUIPES[n];
   if (!r) throw new Error(`Élève sans marionnette : ${n}`);
   return r;
@@ -175,8 +176,8 @@ export const SKIN_CARTOON: Skin = {
     m.racine.setY(pieds);
     // Pas de pastille de valeur : le numéro est déjà sur la chasuble (DP.1).
     const eleve = scene.add.container(0, 0, [m.racine]);
-    if (ver) animerVer(scene, ver, eleve, { caractere: dessin(role) });
-    else animerMarionnette(scene, m as Marionnette, eleve, { caractere: dessin(role) });
+    if (ver) animerVer(scene, ver, eleve, { caractere: role });
+    else animerMarionnette(scene, m as Marionnette, eleve, { caractere: role });
     return eleve;
   },
   acteur(scene, bande, role, taille): Acteur {
@@ -223,9 +224,8 @@ export const SKIN_CARTOON: Skin = {
       ),
     );
     m.racine.setMask(masque);
-    if (ver) animerVer(scene, ver, buste, { caractere: dessin(role), calme: true });
-    else
-      animerMarionnette(scene, m as Marionnette, buste, { caractere: dessin(role), calme: true });
+    if (ver) animerVer(scene, ver, buste, { caractere: role, calme: true });
+    else animerMarionnette(scene, m as Marionnette, buste, { caractere: role, calme: true });
     return buste;
   },
   pastille(scene, bande, role, diametre) {
@@ -262,11 +262,11 @@ export const SKIN_CARTOON: Skin = {
     });
     if (ver) {
       ver.corps.setMask(masque);
-      animerVer(scene, ver, pastille, { caractere: dessin(role), calme: true });
+      animerVer(scene, ver, pastille, { caractere: role, calme: true });
     } else {
       const mm = m as Marionnette;
       for (const p of ['jambeG', 'jambeD', 'tronc', 'tete'] as const) mm.pieces[p].setMask(masque);
-      animerMarionnette(scene, mm, pastille, { caractere: dessin(role), calme: true });
+      animerMarionnette(scene, mm, pastille, { caractere: role, calme: true });
     }
     return pastille;
   },
