@@ -127,11 +127,21 @@ const ROLES_VIDEO: readonly RoleId[] = [
   'petit',
   'populaire',
 ];
+/** Rôles signature filmés (DS.9), par tenue. */
+const SIGNATURES_VIDEO: Partial<Record<TenueId, RoleId[]>> = {
+  aliens: ['teleporteur'],
+  aliens2: ['teleporteur'],
+};
 const TENUES_VIDEO: readonly TenueId[] = ['rouges', 'bleus', 'vers', 'vers2', 'aliens', 'aliens2'];
 const VIDEOS: Partial<Record<TenueId, Partial<Record<RoleId, string>>>> = Object.fromEntries(
   TENUES_VIDEO.map((t) => [
     t,
-    Object.fromEntries(ROLES_VIDEO.map((r) => [r, `videos/cartoon/${t}-${r}.mp4`])),
+    Object.fromEntries(
+      [...ROLES_VIDEO, ...(SIGNATURES_VIDEO[t] ?? [])].map((r) => [
+        r,
+        `videos/cartoon/${t}-${r}.mp4`,
+      ]),
+    ),
   ]),
 );
 /** Goûters, dans l'ordre des régions de la cour (comme GOUTERS du chargement), avec la couleur
