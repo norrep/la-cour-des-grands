@@ -10,7 +10,7 @@ import Phaser from 'phaser';
 
 type Facon = 'feuille' | 'fondu' | 'aucune';
 
-const DUREE: Record<Facon, number> = { feuille: 560, fondu: 250, aucune: 0 };
+const DUREE: Record<Facon, number> = { feuille: 520, fondu: 250, aucune: 0 };
 /** Au-delà, on lance quand même (scène lente à se construire, erreur…). */
 const ATTENTE_MAX = 4000;
 
@@ -66,15 +66,10 @@ function poser(image: HTMLImageElement, canevas: HTMLCanvasElement, devant: bool
   document.body.appendChild(image);
 }
 
-/**
- * La feuille : elle entre par la droite, penchée, pivote en se posant, dépasse à peine sa place
- * puis se cale, comme une feuille qu'on fait glisser sur la table.
- */
+/** La feuille entre tout droit par la droite et ralentit en douceur jusqu'à sa place (amorti). */
 const FEUILLE: Keyframe[] = [
-  { transform: 'translate(112%, 3%) rotate(10deg)', easing: 'cubic-bezier(0.22, 0.9, 0.3, 1)' },
-  { offset: 0.72, transform: 'translate(-1.2%, 0) rotate(-1.4deg)', easing: 'ease-in-out' },
-  { offset: 0.88, transform: 'translate(0.4%, 0) rotate(0.5deg)', easing: 'ease-out' },
-  { transform: 'translate(0, 0) rotate(0deg)' },
+  { transform: 'translateX(100%)', easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
+  { transform: 'translateX(0)' },
 ];
 
 /**
@@ -119,7 +114,7 @@ export function allerA(scene: Phaser.Scene, cle: string, donnees?: object): void
               Object.assign(canevas.style, {
                 position: 'relative',
                 zIndex: '2',
-                boxShadow: '-6px 10px 28px rgba(29, 29, 27, 0.45)',
+                boxShadow: '-8px 0 24px rgba(29, 29, 27, 0.4)',
                 transform: FEUILLE[0]?.transform ?? '',
                 transformOrigin: '50% 100%',
               });
