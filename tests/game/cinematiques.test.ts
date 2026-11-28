@@ -166,4 +166,36 @@ describe('Cinématiques', () => {
     expect(roleDuPouvoir({ id: 'cpe' })).toBeUndefined();
     expect(roleDuPouvoir({ id: 'petit' })).toBe('petit');
   });
+  it('les rôles signature ont leur moment filmé (DS.9)', () => {
+    // Téléporteur posé sur un copain, qui retourne dans la main.
+    expect(
+      brut([
+        { type: 'rappel', tour: 1, bande: 'bleu', eleveId: 'c', ilot: 'P' },
+        { type: 'pose', tour: 1, bande: 'bleu', eleveId: 't', role: 'teleporteur', cible: 'P' },
+      ]),
+    ).toEqual([{ id: 'teleporteur', bande: 'bleu' }]);
+    // Posé sur un îlot vide : rien.
+    expect(
+      cinematiquesPour([
+        { type: 'pose', tour: 1, bande: 'bleu', eleveId: 't', role: 'teleporteur', cible: 'P' },
+      ]),
+    ).toEqual([]);
+    // Bousculade : le Bagarreur, pas le toboggan.
+    expect(
+      cinematiquesPour([
+        { type: 'pose', tour: 1, bande: 'rouge', eleveId: 'b', role: 'bagarreur', cible: 'P' },
+        {
+          type: 'glissade',
+          tour: 1,
+          eleveId: 'x',
+          role: 'grand',
+          depart: 'Q',
+          arrivee: 'R',
+          par: 'bagarreur',
+        },
+      ]),
+    ).toEqual(['bagarreur']);
+    expect(cinematiqueDuPouvoir('bagarreur', 'rouge')).toEqual({ id: 'bagarreur', bande: 'rouge' });
+    expect(roleDuPouvoir({ id: 'teleporteur', bande: 'bleu' })).toBe('teleporteur');
+  });
 });

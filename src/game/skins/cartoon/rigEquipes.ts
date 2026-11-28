@@ -213,4 +213,17 @@ export const RIGS_EQUIPES: Record<string, Rig> = {
       tete: { cadre: [398, 0, 267, 228], pivot: [125.0, 219.0], pos: [-8.0, -511.0] },
     },
   },
+  'aliens-teleporteur': {
+    hauteur: 748,
+    bras: 32.0,
+    main: [-211.5, 0.0],
+    pieces: {
+      jambeG: { cadre: [0, 0, 108, 233], pivot: [78.0, 9.0], pos: [-30.0, -224.0] },
+      jambeD: { cadre: [124, 0, 110, 233], pivot: [30.0, 9.0], pos: [30.0, -224.0] },
+      brasG: { cadre: [250, 0, 216, 281], pivot: [211.5, 41.0], pos: [-55.5, -464.0] },
+      brasD: { cadre: [482, 0, 233, 321], pivot: [4.5, 81.0], pos: [55.5, -464.0] },
+      tronc: { cadre: [731, 0, 152, 274], pivot: [75.0, 265.0], pos: [0.0, -224.0] },
+      tete: { cadre: [899, 0, 242, 279], pivot: [112.0, 278.0], pos: [0.0, -470.0] },
+    },
+  },
 };

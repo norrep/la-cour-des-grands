@@ -281,7 +281,9 @@ export class PartieScene extends Phaser.Scene {
     // Les vidéos des deux équipes de cette partie passent en tête des téléchargements (DV.6).
     const skin = skinActif();
     const videosPartie = (['rouge', 'bleu'] as const).flatMap((b) =>
-      ROLES.map(({ id }) => skin.videoPouvoir?.(b, id)),
+      [...ROLES.map(({ id }) => id), 'bagarreur' as const, 'teleporteur' as const].map((id) =>
+        skin.videoPouvoir?.(b, id),
+      ),
     );
     // Puis celles des goûters, et enfin celles de victoire (DW.4). Rien n'est plus téléchargé
     // au lancement du jeu : seulement les vidéos des équipes de la partie.
@@ -4501,6 +4503,8 @@ export class PartieScene extends Phaser.Scene {
       fouine: 'pose',
       petit: 'plaque',
       populaire: 'pioche',
+      bagarreur: 'glissade',
+      teleporteur: 'pose',
     };
     jouerSon(SONS[id]);
     const fond = this.add.rectangle(
@@ -4524,6 +4528,8 @@ export class PartieScene extends Phaser.Scene {
       fouine: 0xc8e6a0,
       petit: 0xffb3d1,
       populaire: 0xffc8e6,
+      bagarreur: 0xffb38a,
+      teleporteur: 0xc9b3ff,
     };
     const couleur = COULEURS_PANNEAU[id];
     forme(bandeau, contourRect(-40, 470, LARGEUR + 80, 340, 30, 31, 3), {

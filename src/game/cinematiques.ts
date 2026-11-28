@@ -15,7 +15,9 @@ export type CinematiqueId =
   | 'delegue'
   | 'fouine'
   | 'petit'
-  | 'populaire';
+  | 'populaire'
+  | 'bagarreur'
+  | 'teleporteur';
 
 /** Le rôle dont le pouvoir fait ce moment (sa vidéo montre cet élève), s'il y en a un. */
 export function roleDuPouvoir(cin: Cinematique): RoleId | undefined {
@@ -28,6 +30,8 @@ export function roleDuPouvoir(cin: Cinematique): RoleId | undefined {
     case 'fouine':
     case 'petit':
     case 'populaire':
+    case 'bagarreur':
+    case 'teleporteur':
       return cin.id;
     case 'cpe':
       return cin.pouvoir;
@@ -50,6 +54,8 @@ export function cinematiqueDuPouvoir(role: RoleId, bande: Bande): Cinematique | 
       return { id: 'delegue', bande };
     case 'rapporteuse':
       return { id: 'cpe', pouvoir: 'rapporteuse', bande };
+    case 'bagarreur':
+      return { id: 'bagarreur', bande };
     default:
       return undefined;
   }
@@ -64,6 +70,8 @@ export const CINEMATIQUES_VIDEO_SEULE: readonly CinematiqueId[] = [
   'petit',
   'populaire',
   'cpe',
+  'bagarreur',
+  'teleporteur',
 ];
 
 export interface Cinematique {
@@ -113,6 +121,13 @@ export function cinematiquesPour(
     const auteur = pose?.type === 'pose' ? { bande: pose.bande } : {};
     if (ev.type === 'pose' && ev.role === 'petit' && ev.plaque)
       liste.push({ id: 'petit', bande: ev.bande });
+    // Téléporteur posé sur un élève de sa bande, qui retourne dans la main (DS.3) : sa vidéo.
+    else if (
+      ev.type === 'pose' &&
+      ev.role === 'teleporteur' &&
+      nouveaux.some((r) => r.type === 'rappel' && r.ilot === ev.cible && r.bande === ev.bande)
+    )
+      liste.push({ id: 'teleporteur', bande: ev.bande });
     else if (ev.type === 'pose' && ev.role === 'fouine' && fouineLoin)
       liste.push({ id: 'fouine', bande: ev.bande });
     else if (ev.type === 'pioche' && ev.source === 'populaire')
@@ -123,6 +138,9 @@ export function cinematiquesPour(
       liste.push({ id: 'infirmerie', bande: adversaire(ev.bande) });
     // La bousculade se voit sur la cour : pas de panneau du toboggan (DS.6).
     else if (ev.type === 'glissade' && !ev.par) liste.push({ id: 'toboggan' });
+    // La bousculade : la vidéo du Bagarreur (sauf si elle est déjà passée à la pose).
+    else if (ev.type === 'glissade' && ev.par === 'bagarreur')
+      liste.push({ id: 'bagarreur', ...auteur });
     else if (ev.type === 'surveillante' && ev.parDelegue) liste.push({ id: 'delegue', ...auteur });
     else if (ev.type === 'region' && !victoire) {
       liste.push({ id: 'gouter', region: ev.region, bande: ev.bande, bonsPoints: ev.bonsPoints });
