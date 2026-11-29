@@ -1,4 +1,10 @@
-import { ciblesPossibles, sommet, type Bande, type EtatPartie } from '../engine/index';
+import {
+  ciblesPossibles,
+  gouterSurveille,
+  sommet,
+  type Bande,
+  type EtatPartie,
+} from '../engine/index';
 import type { Phase } from './controleur';
 import { alleesDuChemin } from './chemins';
 
@@ -62,4 +68,55 @@ function peutPlaquer(e: EtatPartie, bande: Bande): boolean {
     const dessus = sommet(e, id);
     return dessus !== undefined && dessus.bande !== bande;
   });
+}
+
+/** Ce que montre la bulle d'un conseil, sur la cour ou autour (DN.1). */
+export type CibleConseil =
+  | { type: 'noeud'; id: string }
+  | { type: 'allee'; de: string; vers: string }
+  | { type: 'gouter'; region: string }
+  | { type: 'surveillante'; region: string }
+  | { type: 'appel' };
+
+/**
+ * Où pointer la bulle du conseil `id` pour le joueur `bande` : la cabane à prendre, un îlot où
+ * poser, l'adversaire à plaquer… `null` : la bulle se pose au-dessus de la main.
+ */
+export function cibleConseil(e: EtatPartie, id: ConseilId, bande: Bande): CibleConseil | null {
+  const autre: Bande = bande === 'rouge' ? 'bleu' : 'rouge';
+  switch (id) {
+    case 'but': {
+      const cabane = e.cour.cabanes[autre][0];
+      return cabane ? { type: 'noeud', id: cabane } : null;
+    }
+    case 'glisser': {
+      const ilot = cibles(e, bande)[0];
+      return ilot ? { type: 'noeud', id: ilot } : null;
+    }
+    case 'plaquer': {
+      const ilot = cibles(e, bande).find((i) => {
+        const dessus = sommet(e, i);
+        return dessus !== undefined && dessus.bande !== bande;
+      });
+      return ilot ? { type: 'noeud', id: ilot } : null;
+    }
+    case 'chemin': {
+      const allees = alleesDuChemin(e, bande);
+      const a = e.cour.allees[allees[allees.length - 1] ?? -1];
+      return a ? { type: 'allee', de: a[0], vers: a[1] } : null;
+    }
+    case 'appeler':
+      return { type: 'appel' };
+    case 'surveillante': {
+      const region = gouterSurveille(e);
+      return region ? { type: 'surveillante', region } : null;
+    }
+    case 'zones': {
+      const gardee = gouterSurveille(e);
+      const r = e.cour.regions.find((x) => x.id !== gardee && !e.regionsPrises[x.id]);
+      return r ? { type: 'gouter', region: r.id } : null;
+    }
+    case 'pouvoir':
+      return null;
+  }
 }
