@@ -1483,27 +1483,74 @@ export class PartieScene extends Phaser.Scene {
    * Le rang de l'adversaire, à côté de sa cabane : des cartes vues de dos en éventail et leur
    * nombre. On voit combien d'élèves il a en main, pas lesquels.
    */
+  /** Le dos d'une petite carte de la main d'en face, à la couleur de sa bande. */
+  private dosDeCarte(bande: Bande, k: number): Phaser.GameObjects.Graphics {
+    const g = this.add.graphics();
+    forme(g, contourRect(-13, -36, 26, 36, 5, graineDe(k, 31), 0.5), {
+      remplissage: equipeDe(bande).couleur,
+      trait: 3,
+      ombre: 2,
+    });
+    g.fillStyle(bande === 'rouge' ? 0xffd2c8 : 0xd5dcff, 1);
+    g.fillRoundedRect(-8, -31, 16, 26, 3);
+    return g;
+  }
+
+  /**
+   * L'adversaire pioche (DX.15, demande de Clément) : on voit ses cartes, de dos, filer une à une
+   * de sa pioche jusqu'à sa main (le petit paquet à côté de sa cabane), en tournant.
+   */
+  private cartesVersMainAdverse(bande: Bande, nombre: number): void {
+    if (!this.animations || !this.rangVisible || this.rangVisible === bande) return;
+    const cabane = this.cour.cabanes[bande][0];
+    if (!cabane) return;
+    const depart = positionLieu(this.cour, bande, 'portail');
+    const p = this.pos(cabane);
+    const arrivee = { x: p.x + 106, y: p.y + (bande === 'rouge' ? -20 : 0) + 14 };
+    const hauteur = Math.min(
+      140,
+      50 + Math.hypot(arrivee.x - depart.x, arrivee.y - depart.y) * 0.25,
+    );
+    for (let k = 0; k < Math.min(nombre, 5); k++) {
+      const carte = this.dosDeCarte(bande, k + 3)
+        .setPosition(depart.x, depart.y)
+        .setScale(1.5)
+        .setAlpha(0)
+        .setDepth(30);
+      const tourne = (k % 2 === 0 ? 1 : -1) * Math.PI * 2;
+      this.tweenCinematique({
+        targets: { v: 0 },
+        v: 1,
+        delay: k * 160,
+        duration: 520,
+        ease: 'Sine.easeInOut',
+        onStart: () => carte.setAlpha(1),
+        onUpdate: (tw) => {
+          const v = tw.getValue() ?? 0;
+          carte.setPosition(
+            depart.x + (arrivee.x - depart.x) * v,
+            depart.y + (arrivee.y - depart.y) * v - Math.sin(v * Math.PI) * hauteur,
+          );
+          carte.setRotation(tourne * v).setScale(1.5 - 0.45 * v);
+        },
+        onComplete: () => {
+          carte.destroy();
+          if (k === 0) jouerSon('pose');
+        },
+      });
+    }
+  }
+
   private dessinerRangAdverse(bande: Bande): void {
     const cabane = this.cour.cabanes[bande][0];
     if (!cabane) return;
     const p = this.pos(cabane);
     const n = this.etat.joueurs[bande].rang.length;
     const c = this.add.container(p.x + 106, p.y + (bande === 'rouge' ? -20 : 0));
-    const couleur = equipeDe(bande).couleur;
-    const clair = bande === 'rouge' ? 0xffd2c8 : 0xd5dcff;
     const visibles = Math.min(3, n);
     for (let k = 0; k < visibles; k++) {
       const angle = (k - (visibles - 1) / 2) * 0.28;
-      const g = this.add.graphics();
-      forme(g, contourRect(-13, -36, 26, 36, 5, graineDe(k, 31), 0.5), {
-        remplissage: couleur,
-        trait: 3,
-        ombre: 2,
-      });
-      g.fillStyle(clair, 1);
-      g.fillRoundedRect(-8, -31, 16, 26, 3);
-      g.setPosition(0, 14).setRotation(angle);
-      c.add(g);
+      c.add(this.dosDeCarte(bande, k).setPosition(0, 14).setRotation(angle));
     }
     const t = this.add
       .text(0, 30, `×${n}`, {
@@ -4288,6 +4335,7 @@ export class PartieScene extends Phaser.Scene {
       case 'pioche':
         jouerSon('pioche');
         this.copainsArrivent(ev.bande);
+        this.cartesVersMainAdverse(ev.bande, ev.nombre);
         break;
       case 'cpe':
         this.partirPunition(this.pos(ev.ilot), ev.bande, ev.role);
