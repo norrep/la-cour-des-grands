@@ -269,6 +269,8 @@ Deuxième série (13 sons × 2) : retenus le plaquage (v2), le grand frère (v1)
 
 Troisième source (28/11) : Clément a envoyé les packs Kenney « Interface Sounds » et « UI Audio » (licence CC0, libres pour un jeu publié), rangés dans `sons/kenney/` du projet. Retenus : bouton `click_003`, prise `drop_002`, appel des copains `maximize_001`, toboggan `maximize_008`, puni `error_007`, pendule `switch20`. L'éternuement, la sonnerie et la victoire n'ont rien d'adapté dans ces packs : ils gardent leur bip provisoire.
 
+Quatrième source (29/11) : les sons Epidemic Sound proposés par Higgsfield sont écartés, leur licence interdit l'usage dans un jeu vidéo. Clément a choisi à la place des sons Freesound en licence CC0 (domaine public, sans crédit obligatoire), volumes égalisés : éternuement « Sneeze AC 2 » (oldedgar, n° 130978), sonnerie « School bell » (n° 378394), victoire « Ant Fanfare » (se2001, n° 463813), poser un élève « TOONY pops » (mikala_oidua, n° 321163), passe « Whoosh » (n° 325261), bouton « UI Bubble Pop » (Qvantor, n° 878245), prise « Pop in » (Sadiquecat, n° 824189), toboggan « Swanee whistle down » (v0idation, n° 497093), puni « Weird Whacky Silly » (qubodup, n° 862088). Plaquage, grand frère, sifflet, appel des copains et pendule restent inchangés. Le goûter garde son son actuel en attendant d'autres propositions (aucune ne convient).
+
 ## Surveillants lisibles et vivants (27/11)
 
 ### DS.1 — Sur la cour, le surveillant est un médaillon
