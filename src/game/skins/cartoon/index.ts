@@ -157,7 +157,7 @@ const VIDEOS_GOUTERS = (
   ] as const
 ).map(([nom, haut, bas]) => ({ url: `videos/cartoon/gouter-${nom}.mp4`, haut, bas }));
 
-/** Tenues qui ont leur vidéo de victoire (DW.4) : toutes. */
+/** Tenues qui ont leur vidéo de victoire (DW.4) et de défaite (DW.7) : toutes. */
 const TENUES_VICTOIRE: readonly TenueId[] = [
   'rouges',
   'bleus',
@@ -177,6 +177,10 @@ export const SKIN_CARTOON: Skin = {
     const t = equipeDe(bande).id;
     if (!TENUES_VICTOIRE.includes(t)) return undefined;
     return `videos/cartoon/victoire-${t}-${raison === 'cabane' ? 'cabane' : 'gouters'}.mp4`;
+  },
+  videoDefaite: (bande) => {
+    const t = equipeDe(bande).id;
+    return TENUES_VICTOIRE.includes(t) ? `videos/cartoon/defaite-${t}.mp4` : undefined;
   },
   eleve(scene, bande, role, taille) {
     const r = rig(bande, role);

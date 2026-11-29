@@ -308,6 +308,7 @@ export class PartieScene extends Phaser.Scene {
     for (const b of ['rouge', 'bleu'] as const)
       for (const r of ['cabane', 'bonsPoints'] as const)
         videosPartie.push(skin.videoVictoire?.(b, r));
+    for (const b of ['rouge', 'bleu'] as const) videosPartie.push(skin.videoDefaite?.(b));
     prechargerVideos(videosPartie);
     // Leurs bandes son, jouées à part pour ne pas être coupées par le téléphone (DV.9).
     for (const url of videosPartie) if (url) chargerBandeSon(url);
@@ -4268,7 +4269,7 @@ export class PartieScene extends Phaser.Scene {
       case 'fin':
         this.victoire(
           ev.raison === 'cabane',
-          this.videoDeVictoire(ev.gagnant, ev.raison) !== undefined,
+          this.videoDeFin(ev.gagnant, ev.raison) !== undefined,
           this.aPerdu(ev.gagnant),
         );
         break;
@@ -4827,13 +4828,15 @@ export class PartieScene extends Phaser.Scene {
   }
 
   /**
-   * La vidéo de victoire qui suivra la transition, s'il y en a une. Elle a sa propre bande son :
-   * la fanfare de victoire ne joue alors pas en plus (sinon on entend la victoire deux fois).
+   * La vidéo qui suivra la transition, s'il y en a une : la fête du gagnant, ou, sur le téléphone
+   * qui a perdu, notre Grand qui boude (DW.7). Elle a sa propre bande son : la fanfare ou le son
+   * de défaite ne joue alors pas en plus (sinon on l'entend deux fois).
    */
-  private videoDeVictoire(gagnant: Bande, raison: RaisonFin): string | undefined {
-    if (!this.animations || this.tuto !== null || raison === 'sonnerie') return undefined;
-    // Le perdant ne voit pas la fête de l'autre bande : il a son écran de défaite.
-    if (this.aPerdu(gagnant)) return undefined;
+  private videoDeFin(gagnant: Bande, raison: RaisonFin): string | undefined {
+    if (!this.animations || this.tuto !== null) return undefined;
+    // Le perdant ne voit pas la fête de l'autre bande : il voit la sienne bouder.
+    if (this.aPerdu(gagnant)) return skinActif().videoDefaite?.(adversaire(gagnant));
+    if (raison === 'sonnerie') return undefined;
     return skinActif().videoVictoire?.(gagnant, raison);
   }
 
@@ -4850,9 +4853,9 @@ export class PartieScene extends Phaser.Scene {
 
   private victoire(parCabane: boolean, videoAVenir = false, perdu = false): void {
     // Le tutoriel joue la fanfare sur son propre écran de fin de leçon.
-    if (perdu) jouerSon('defaite');
-    else if (!videoAVenir && this.tuto === null) jouerSon('victoire');
-    if (!this.animations) return;
+    if (!videoAVenir && this.tuto === null) jouerSon(perdu ? 'defaite' : 'victoire');
+    // Pas de confettis pour le perdant : son Grand boude dans la vidéo de défaite.
+    if (!this.animations || perdu) return;
     if (parCabane) this.secousse(0.02, 400);
     const couleurs = [COULEURS.rouge, COULEURS.bleu, COULEURS.allume, COULEURS.craie, 0x8fbf6a];
     for (let k = 0; k < 50; k++) {
@@ -5390,12 +5393,13 @@ export class PartieScene extends Phaser.Scene {
           cri: TEXTES.fin.cri[raison],
         },
         () => {
-          const url = this.videoDeVictoire(fin.gagnant, raison);
-          if (url) this.videoVictoire(url, () => this.rafraichir());
+          const url = this.videoDeFin(fin.gagnant, raison);
+          const son = this.aPerdu(fin.gagnant) ? 'defaite' : 'victoire';
+          if (url) this.videoFin(url, son, () => this.rafraichir());
           else this.rafraichir();
         },
-        // La vidéo de victoire joue en case sur la cour (pas de plein écran) : pas de rideau.
-        { rideau: this.videoDeVictoire(fin.gagnant, raison) === undefined },
+        // La vidéo de fin joue en case sur la cour (pas de plein écran) : pas de rideau.
+        { rideau: this.videoDeFin(fin.gagnant, raison) === undefined },
       );
       return;
     }
@@ -5839,7 +5843,8 @@ export class PartieScene extends Phaser.Scene {
    * l'écran de fin. Toucher la passe. Si elle ne démarre pas vite (pas encore téléchargée,
    * navigateur), on passe à l'écran de fin.
    */
-  private videoVictoire(url: string, suite: () => void): void {
+  /** La vidéo de victoire ou de défaite, dans une case de BD sur la cour (DW.6, DW.7). */
+  private videoFin(url: string, sonDeSecours: 'victoire' | 'defaite', suite: () => void): void {
     const fond = this.add
       .rectangle(GAUCHE, HAUT, DROITE - GAUCHE, BAS - HAUT, 0x000000, 0.35)
       .setOrigin(0, 0)
@@ -5862,8 +5867,8 @@ export class PartieScene extends Phaser.Scene {
     const finir = (): void => {
       if (fini) return;
       fini = true;
-      // La vidéo n'a pas pu démarrer : la fanfare, gardée pour elle, joue à sa place.
-      if (!demarree) jouerSon('victoire');
+      // La vidéo n'a pas pu démarrer : le son de fin, gardé pour elle, joue à sa place.
+      if (!demarree) jouerSon(sonDeSecours);
       couperBande();
       video.stop();
       suite();
