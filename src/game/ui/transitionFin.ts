@@ -86,6 +86,7 @@ export function jouerTransitionFin(
   scene: Phaser.Scene,
   m: MomentFin,
   fin: () => void,
+  options: { rideau?: boolean } = {},
 ): Phaser.GameObjects.Container {
   const cam = scene.cameras.main;
   const couleur = equipeDe(m.gagnant).couleur;
@@ -213,8 +214,13 @@ export function jouerTransitionFin(
   });
 
   // 4. Un rond à la couleur de la bande se referme sur la scène, et l'écran de fin s'ouvre.
+  // Sans rideau (une case vidéo suit, sur la cour), la transition s'arrête après le cri.
   scene.time.delayedCall(1750, () => {
     if (fini) return;
+    if (options.rideau === false) {
+      terminer();
+      return;
+    }
     const rideau = scene.add.graphics().setDepth(880);
     objets.push(rideau);
     const r = { v: 0 };
