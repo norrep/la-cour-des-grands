@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Evenement } from '../../src/engine/index';
 import {
   DUREE_ARRIVEE,
+  DUREE_COURANT,
   DUREE_CONSEQUENCE,
   DUREE_PLAQUAGE,
   DUREE_PUNITION,
@@ -112,5 +113,45 @@ describe('La ronde de la surveillante', () => {
     const plan = planAnimations(deux);
     expect(plan.map((p) => p.debut)).toEqual([0, DUREE_ARRIVEE]);
     expect(dureeAnimations(deux)).toBe(2 * DUREE_ARRIVEE);
+  });
+});
+
+describe('le courant de la piscine', () => {
+  const courant: Evenement = { type: 'courant', tour: 2, anneau: ['F1', 'F4', 'F3', 'F2'] };
+  const marche: Evenement = {
+    type: 'surveillante',
+    tour: 2,
+    position: 1,
+    pas: 1,
+    parDelegue: false,
+  };
+  const gouter: Evenement = {
+    type: 'region',
+    tour: 2,
+    bande: 'rouge',
+    region: 'g1',
+    bonsPoints: 2,
+  };
+
+  it("attend que l'élève ait atterri et que la surveillante ait marché", () => {
+    const plan = planAnimations([pose, marche, courant]);
+    const debutMarche = plan.find((p) => p.ev.type === 'surveillante')?.debut ?? 0;
+    const debut = plan.find((p) => p.ev.type === 'courant')?.debut ?? 0;
+    expect(debut).toBeGreaterThanOrEqual(DUREE_ARRIVEE);
+    expect(debut).toBeGreaterThanOrEqual(debutMarche + DUREE_CONSEQUENCE);
+  });
+
+  it("le goûter gagné par le courant ne s'envole qu'une fois les bouées arrivées", () => {
+    const plan = planAnimations([pose, marche, courant, gouter]);
+    const debut = plan.find((p) => p.ev.type === 'courant')?.debut ?? 0;
+    const envol = plan.find((p) => p.ev.type === 'region')?.debut ?? 0;
+    expect(envol).toBeGreaterThanOrEqual(debut + DUREE_COURANT);
+    expect(dureeAnimations([pose, marche, courant, gouter])).toBe(envol + DUREE_CONSEQUENCE);
+  });
+
+  it('attend la fin du nuage de bagarre quand l’élève a plaqué', () => {
+    const plaquage: Evenement = { ...pose, plaque: 'bagarreur' } as Evenement;
+    const plan = planAnimations([plaquage, courant]);
+    expect(plan.find((p) => p.ev.type === 'courant')?.debut).toBe(DUREE_PLAQUAGE);
   });
 });

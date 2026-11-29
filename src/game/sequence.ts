@@ -82,6 +82,17 @@ export function planAnimations(nouveaux: readonly Evenement[]): Etape[] {
           : ev.type === 'cpe'
             ? ECART_PUNITION
             : ECART_CONSEQUENCES;
+    } else if (ev.type === 'courant') {
+      // Le courant attend que tout le reste soit joué, puis les piles suivent le tourbillon ;
+      // les goûters qu'il fait gagner ne s'envolent qu'une fois les bouées arrivées.
+      // Le nuage de bagarre d'un plaquage aussi : la pile ne part pas sans lui.
+      const finPoses = plan.map(({ ev: p, debut }) =>
+        p.type === 'pose' ? debut + (p.plaque ? DUREE_PLAQUAGE : DUREE_ARRIVEE) : 0,
+      );
+      t = Math.max(t, finConsequences, ...finPoses);
+      plan.push({ ev, debut: t });
+      t += DUREE_COURANT;
+      finConsequences = Math.max(finConsequences, t);
     } else if (ev.type === 'fin') {
       // La victoire n'arrive qu'une fois toute la cour jouée (marche de la surveillante comprise).
       plan.push({ ev, debut: finConsequences });

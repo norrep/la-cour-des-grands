@@ -169,6 +169,14 @@ export class PartieScene extends Phaser.Scene {
   private dyn!: Phaser.GameObjects.Container;
   /** Badge visible de chaque îlot (pour le faire trembler). */
   private badges = new Map<string, Phaser.GameObjects.Container>();
+  /**
+   * Le courant de la piscine pas encore montré : pour chaque îlot de l'anneau, l'îlot d'où vient
+   * sa pile. Tant que le tourbillon n'a pas tourné, la pile reste dessinée là d'où elle vient,
+   * puis elle suit le courant jusqu'à sa nouvelle bouée (demande de Clément).
+   */
+  private courantVu: Map<string, string> | null = null;
+  /** Ce qui bouge avec chaque pile de l'anneau (l'élève et son compteur ×N), par îlot d'arrivée. */
+  private piecesPile = new Map<string, Phaser.GameObjects.Components.Transform[]>();
   /** Surbrillances des cibles pendant un glisser-déposer. */
   private surbrillances: Phaser.GameObjects.GameObject[] = [];
   private departToboggan: string | null = null;
@@ -523,6 +531,7 @@ export class PartieScene extends Phaser.Scene {
     perchoir?.setVisible(false);
     this.dyn.removeAll(true);
     this.badges.clear();
+    this.piecesPile.clear();
     this.surbrillances = [];
     this.rangVisible = null;
 
@@ -722,6 +731,16 @@ export class PartieScene extends Phaser.Scene {
 
   private pos(id: string): Point {
     return positionNoeud(this.cour, id);
+  }
+
+  /** L'élève dessiné sur l'îlot `id` (avant le courant, c'est la pile qui va en partir). */
+  private badgeSur(id: string): Phaser.GameObjects.Container | undefined {
+    if (this.courantVu) {
+      for (const [arrivee, depart] of this.courantVu) {
+        if (depart === id) return this.badges.get(arrivee);
+      }
+    }
+    return this.badges.get(id);
   }
 
   /** La bande dont c'est le coup. */
@@ -1143,25 +1162,35 @@ export class PartieScene extends Phaser.Scene {
 
       const dessus = sommet(e, id);
       if (dessus) {
+        // Le courant pas encore montré : la pile attend sur la bouée d'où elle vient.
+        const depart = this.courantVu?.get(id);
+        const q = depart ? this.pos(depart) : p;
         // Sur la cour, l'élève est en buste dans sa pastille ; on ne le voit entier qu'en main.
         const skin = skinActif();
         const badge = skin.pastille
           ? skin.pastille(this, dessus.bande, dessus.role, DIAMETRE_PASTILLE)
           : skin.eleve(this, dessus.bande, dessus.role, TAILLE_BADGE);
-        badge.setPosition(p.x, p.y);
+        badge.setPosition(q.x, q.y);
         this.ajouter(badge);
         this.badges.set(id, badge);
+        const pieces: Phaser.GameObjects.Components.Transform[] = [badge];
         const hauteur = e.piles[id]?.length ?? 0;
         if (hauteur > 1) {
           const cg = this.ajouter(this.add.graphics());
-          forme(cg, contourRond(p.x - 50, p.y + 38, 23, graineDe(p.x, p.y) + 3), {
+          forme(cg, contourRond(q.x - 50, q.y + 38, 23, graineDe(q.x, q.y) + 3), {
             remplissage: COULEURS.papier,
             trait: 3,
             ombre: 3,
           });
-          this.texte(p.x - 50, p.y + 38, `×${hauteur}`, 24, COULEURS.texteSombre, {
+          const compte = this.texte(q.x - 50, q.y + 38, `×${hauteur}`, 24, COULEURS.texteSombre, {
             fontStyle: '700',
           }).setOrigin(0.5);
+          pieces.push(cg, compte);
+        }
+        if (depart) {
+          for (const o of pieces)
+            (o as unknown as Phaser.GameObjects.GameObject).setData('base', { x: o.x, y: o.y });
+          this.piecesPile.set(id, pieces);
         }
       }
     }
@@ -2174,6 +2203,16 @@ export class PartieScene extends Phaser.Scene {
     if (this.animations && marche?.type === 'surveillante' && this.cour.ronde.length > 0) {
       this.surveillanteVue =
         rondeParcourue(this.cour.ronde.length, marche.position, marche.pas)[0] ?? null;
+    }
+    // Le courant de la piscine : les piles restent sur leur bouée jusqu'à ce que le tourbillon
+    // les emporte.
+    const courant = nouveaux.find((ev) => ev.type === 'courant');
+    this.courantVu = null;
+    if (this.animations && courant?.type === 'courant' && courant.anneau.length > 1) {
+      const anneau = courant.anneau;
+      this.courantVu = new Map(
+        anneau.map((id, i) => [id, anneau[(i - 1 + anneau.length) % anneau.length] as string]),
+      );
     }
     // Les goûters ramassés volent jusqu'au cartable : leurs cases se remplissent à l'arrivée.
     if (this.animations) {
@@ -4195,7 +4234,7 @@ export class PartieScene extends Phaser.Scene {
       }
       // Un 2e élève posé plus tard dans le coup (Chouchou appliqué tout seul) reste caché
       // jusqu'à son arrivée.
-      const badge = ev.type === 'pose' ? this.badges.get(ev.cible) : undefined;
+      const badge = ev.type === 'pose' ? this.badgeSur(ev.cible) : undefined;
       badge?.setAlpha(0);
       this.time.delayedCall(debut, () => {
         badge?.setAlpha(1);
@@ -4351,6 +4390,7 @@ export class PartieScene extends Phaser.Scene {
     g.setScale(0.6).setAlpha(0);
     this.tweens.add({ targets: g, alpha: 1, scale: 1, duration: 220, ease: 'Back.easeOut' });
     this.tweens.add({ targets: g, angle: 120 * sens, duration: 900, ease: 'Sine.easeInOut' });
+    this.emporterPiles({ x: cx, y: cy }, 900);
     this.tweens.add({
       targets: g,
       alpha: 0,
@@ -4360,6 +4400,59 @@ export class PartieScene extends Phaser.Scene {
     });
     jouerSon('glissade');
     this.onomatopee(cx, cy, 'GLOUGLOU !', 34, '#bfefff');
+  }
+
+  /**
+   * Les piles de l'anneau suivent le tourbillon : chacune glisse en arc autour du grand bain,
+   * de sa bouée jusqu'à la suivante, en tanguant un peu, en même temps que les flèches tournent.
+   */
+  private emporterPiles(centre: Point, duree: number): void {
+    const vu = this.courantVu;
+    if (!vu) return;
+    const trajets = [...vu].map(([arrivee, depart]) => {
+      const a = this.pos(depart);
+      const b = this.pos(arrivee);
+      const angA = Math.atan2(a.y - centre.y, a.x - centre.x);
+      let d = Math.atan2(b.y - centre.y, b.x - centre.x) - angA;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      const rA = Math.hypot(a.x - centre.x, a.y - centre.y);
+      const rB = Math.hypot(b.x - centre.x, b.y - centre.y);
+      return { arrivee, a, angA, d, rA, rB };
+    });
+    const placer = (v: number): void => {
+      for (const t of trajets) {
+        const ang = t.angA + t.d * v;
+        const r = t.rA + (t.rB - t.rA) * v;
+        const dx = centre.x + Math.cos(ang) * r - t.a.x;
+        const dy = centre.y + Math.sin(ang) * r - t.a.y;
+        const pieces = this.piecesPile.get(t.arrivee) ?? [];
+        for (const o of pieces) {
+          const base = (o as unknown as Phaser.GameObjects.GameObject).getData('base') as
+            Point | undefined;
+          if (base) o.setPosition(base.x + dx, base.y + dy);
+        }
+        // L'élève tangue sur sa bouée pendant le voyage.
+        this.badges.get(t.arrivee)?.setAngle(Math.sin(v * Math.PI * 2) * 10);
+      }
+    };
+    const finir = (): void => {
+      if (this.courantVu !== vu) return;
+      this.courantVu = null;
+    };
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: duree,
+      ease: 'Sine.easeInOut',
+      onUpdate: (tw) => placer(tw.getValue() ?? 0),
+      onComplete: () => {
+        placer(1);
+        for (const t of trajets) this.badges.get(t.arrivee)?.setAngle(0);
+        finir();
+      },
+      // Redessin en plein courant : la cour est redessinée avec les piles à leur nouvelle place.
+      onStop: finir,
+    });
   }
 
   private secousse(force: number, duree = 180): void {
@@ -4393,7 +4486,7 @@ export class PartieScene extends Phaser.Scene {
    * l'image se fige un instant et l'adversaire s'aplatit dessous.
    */
   private atterrissage(id: string, plaque: RoleId | undefined): void {
-    const badge = this.badges.get(id);
+    const badge = this.badgeSur(id);
     if (!badge || !this.animations) {
       jouerSon(plaque ? 'plaque' : 'pose');
       return;
@@ -4518,7 +4611,7 @@ export class PartieScene extends Phaser.Scene {
 
   /** Toboggan : l'élève glisse d'un îlot à l'autre en tournoyant. */
   private glissade(depart: string, arrivee: string): void {
-    const badge = this.badges.get(arrivee);
+    const badge = this.badgeSur(arrivee);
     if (!badge) return;
     const a = this.pos(depart);
     const b = this.pos(arrivee);
