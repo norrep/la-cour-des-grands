@@ -6,6 +6,7 @@ import { TEXTES } from '../../data/textes';
 import { avecVersion } from '../../version';
 import { chargerIncrustations } from '../ui/incrust';
 import { debloquerAudioAuPremierGeste } from '../sons';
+import { allerA } from '../ui/transitionScene';
 
 /** Clé du décor de la cour (image plein écran derrière le plateau). */
 export const DECOR = 'decor-cour';
@@ -92,7 +93,7 @@ export class ChargementScene extends Phaser.Scene {
       choisirSkin('classique');
     });
     void Promise.all([skin, chargerPolice()]).finally(() => {
-      this.scene.start('accueil');
+      allerA(this, 'accueil');
     });
   }
 }

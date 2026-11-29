@@ -114,6 +114,9 @@ import { choisirCarte } from '../../data/cartes';
 import { effacerIncrustations, jouerIncrust } from '../ui/incrust';
 import { prechargerVideos, videoEnMemoire } from '../videos';
 import { couchesPiscinePretes, poserDecorPiscine } from '../ui/decorPiscine';
+import { poserAmbiance, type Ambiance } from '../ui/ambiance';
+import { allerA } from '../ui/transitionScene';
+import { vibrer, vibrerMotif } from '../vibrations';
 
 const RAYON_ILOT = 48;
 /** Haut de la cour, à défaut de cabane en haut (fiche de la cour). */
@@ -144,6 +147,8 @@ const ANNONCE = 130;
 const DELAI_VIDEO_POSE = 650;
 /** Vol d'une carte du portail jusqu'au rang (ms). */
 const DUREE_ARRIVEE_CARTE = 650;
+/** Ombre de l'élève tenu : au sol, sous ses pieds, un peu à droite du doigt pour rester visible. */
+const DECALAGE_OMBRE = { x: 34, y: -6 };
 
 type Texte = Phaser.GameObjects.Text;
 
@@ -216,11 +221,20 @@ export class PartieScene extends Phaser.Scene {
   private tweensCinematique = new Set<Phaser.Tweens.Tween>();
   /** Au dernier dessin, c'était à l'ordi (ou à l'ami) de jouer : pour le « À toi ! » (DL.7). */
   private etaitTourAdverse = false;
+  /** La main est distribuée en animé au prochain dessin du rang (DX.3). */
+  private distribuer = false;
+  private ambiance: Ambiance = { effrayer: () => undefined };
+  /** La main remonte du repos au prochain dessin du rang : le tour revient au joueur (DX.3). */
+  private leverMain = false;
   /** Pouvoir dont la vidéo est passée à la pose : sa résolution, au coup suivant, ne la remontre
    * pas (DV.7). */
   private pouvoirDejaMontre: RoleId | null = null;
   /** Cases des cartables (pour y faire voler les goûters ramassés). */
   private cartables: Record<Bande, Point[]> = { rouge: [], bleu: [] };
+  /** Boîte à goûters affichée de chaque bande : elle saute quand un goûter y tombe (DX.6). */
+  private boitesGouter: Partial<
+    Record<Bande, { boite: Phaser.GameObjects.Container; score: Texte; points: number; n: number }>
+  > = {};
   /** Tour affiché par la pendule (pour faire avancer l'aiguille quand il change). */
   private tourHorloge = 0;
   /** Le médaillon du surveillant sur la cour (DS.1), pour le faire réagir et marcher. */
@@ -367,15 +381,22 @@ export class PartieScene extends Phaser.Scene {
     cadrer(this);
     this.cameras.main.setBackgroundColor(COULEURS.fond);
     const decor = this.textures.exists(this.visuel.decor) ? this.visuel.decor : DECOR;
+    this.ambiance = { effrayer: () => undefined };
     if (this.donnees.carte === 'piscine' && couchesPiscinePretes(this)) {
       poserDecorPiscine(this);
+      this.ambiance = poserAmbiance(this, 'piscine', null);
     } else if (this.textures.exists(decor)) {
-      decorPlein(this.add.image(LARGEUR / 2, HAUTEUR / 2, decor));
+      const image = decorPlein(this.add.image(LARGEUR / 2, HAUTEUR / 2, decor));
+      // La petite vie de la carte (DX.13), sur le décor et sous la cour.
+      this.ambiance = poserAmbiance(this, this.donnees.carte ?? 'cour-premier-jour', image);
     }
     this.dyn = this.add.container(0, 0);
     // Un toucher bref ouvre la fiche ; il faut bouger un peu le doigt pour glisser.
     this.input.dragDistanceThreshold = 12;
     if (this.enLigne) this.brancherEnLigne(this.enLigne);
+    // Partie lancée sans fiche de la cour (revanche, reprise, en ligne) : la main est distribuée.
+    this.distribuer = !this.presentation && !this.tutoIntro;
+    this.leverMain = false;
     this.rafraichir();
   }
 
@@ -442,7 +463,7 @@ export class PartieScene extends Phaser.Scene {
         `‹ ${TEXTES.enLigne.plusTard}`,
         () => {
           const enLigne: EtapeEnLigne = { etape: 'parties' };
-          this.scene.start('enLigne', { ...this.donnees, enLigne });
+          allerA(this, 'enLigne', { ...this.donnees, enLigne });
         },
         { largeur, hauteur: largeur < 260 ? 64 : 60, taille: 22, couleur: 0xd7f0c0 },
       ),
@@ -507,6 +528,8 @@ export class PartieScene extends Phaser.Scene {
       const objet = o as unknown as { y: number };
       objet.y += MONTEE;
     }
+    const adverse = this.ctrl.phase === 'jeu' && this.tourOrdi;
+    if (this.etaitTourAdverse && !adverse && this.ctrl.phase === 'jeu') this.leverMain = true;
     // Plus de zone de notes : le rang reste toujours visible, et les explications viennent en
     // bulles près de ce qu'elles décrivent (demande de Clément).
     if (this.ctrl.phase === 'jeu' && this.tourOrdi) {
@@ -547,7 +570,6 @@ export class PartieScene extends Phaser.Scene {
     else this.dessinerConseil();
     if (this.tuto !== null && !this.aideOuverte) this.dessinerTuto(this.tuto);
     // Le tour revient au joueur : un « À toi ! » bien visible (DL.7).
-    const adverse = this.ctrl.phase === 'jeu' && this.tourOrdi;
     if (this.etaitTourAdverse && !adverse && this.ctrl.phase === 'jeu') this.tamponAToi();
     this.etaitTourAdverse = adverse;
   }
@@ -727,8 +749,91 @@ export class PartieScene extends Phaser.Scene {
       }
       const action = this.tuto !== null ? coupOrdiTuto(this.etat) : ordi.prochaineAction(this.etat);
       const deuxieme = action.type === 'choisir' && action.option.type === 'poser';
-      this.departToboggan = null;
-      if (!this.agir(() => this.ctrl.jouer(action), deuxieme)) this.rafraichir();
+      const jouer = (): void => {
+        if (this.ctrl.phase !== 'jeu' || !this.tourOrdi) return;
+        this.departToboggan = null;
+        if (!this.agir(() => this.ctrl.jouer(action), deuxieme)) this.rafraichir();
+      };
+      // L'élève posé arrive au bout d'une main invisible, comme celui du joueur (DX.10).
+      const pose =
+        action.type === 'envoyer'
+          ? { eleveId: action.eleveId, cible: action.cible }
+          : action.type === 'choisir' && action.option.type === 'poser'
+            ? { eleveId: action.option.eleveId, cible: action.option.cible }
+            : null;
+      const el = pose && this.etat.joueurs[ordi.bande].rang.find((x) => x.id === pose.eleveId);
+      if (this.animations && pose && el) this.ordiTientEleve(el, pose.cible, jouer);
+      else jouer();
+    });
+  }
+
+  /**
+   * L'ordi « tient » son élève (DX.10) : il sort de sa main en ballottant au bout d'une main
+   * invisible, hésite un instant au-dessus de la cour, puis va se poser sur l'îlot choisi. On
+   * voit ce que l'ordi joue avant que ça arrive.
+   */
+  private ordiTientEleve(el: Eleve, cible: string, suite: () => void): void {
+    // Il part de la main de l'ordi : son petit paquet de cartes à côté de sa cabane
+    // (`dessinerRangAdverse`), à défaut de sa pioche.
+    const cabane = this.cour.cabanes[el.bande][0];
+    const depart = cabane
+      ? { x: this.pos(cabane).x + 106, y: this.pos(cabane).y + (el.bande === 'rouge' ? -20 : 0) }
+      : positionLieu(this.cour, el.bande, 'portail');
+    const arrivee = this.pos(cible);
+    // Le doigt invisible : l'élève pend au-dessus, son milieu vise l'îlot (comme pour le joueur).
+    const doigt = { x: depart.x, y: depart.y + VISEE };
+    const fin = { x: arrivee.x, y: arrivee.y + VISEE };
+    const pantin = new PantinVisuel(this, el, doigt.x, doigt.y);
+    pantin.conteneur.setDepth(40);
+    const ombre = this.add
+      .ellipse(doigt.x + DECALAGE_OMBRE.x, doigt.y + DECALAGE_OMBRE.y, 84, 24, COULEURS.encre, 0.22)
+      .setDepth(39);
+    const suivre = (_t: number, delta: number): void => {
+      pantin.suivre(doigt.x, doigt.y, Math.min(delta, 50) / 1000);
+      ombre.setPosition(doigt.x + DECALAGE_OMBRE.x, doigt.y + DECALAGE_OMBRE.y);
+    };
+    this.events.on('update', suivre);
+    jouerSon('prise');
+    const finir = (): void => {
+      this.events.off('update', suivre);
+      pantin.destroy();
+      ombre.destroy();
+      suite();
+    };
+    // Un seul geste lent et continu (DX.10) : l'élève sort de la main en apparaissant, suit une
+    // courbe qui monte un peu puis redescend, ralentit au-dessus de l'îlot et s'y pose en douceur.
+    pantin.conteneur.setAlpha(0);
+    ombre.setAlpha(0);
+    this.tweenCinematique({ targets: [pantin.conteneur], alpha: 1, duration: 220 });
+    this.tweenCinematique({ targets: [ombre], alpha: 1, duration: 220 });
+    const au = { x: fin.x, y: fin.y - 34 };
+    const ctrl = {
+      x: (depart.x + au.x) / 2,
+      y: Math.min(doigt.y, au.y) - 110,
+    };
+    const d0 = { ...doigt };
+    this.tweenCinematique({
+      targets: { v: 0 },
+      v: 1,
+      duration: 1150,
+      ease: 'Sine.easeInOut',
+      onUpdate: (tw) => {
+        const v = (tw.targets[0] as { v: number }).v;
+        const u = 1 - v;
+        doigt.x = u * u * d0.x + 2 * u * v * ctrl.x + v * v * au.x;
+        doigt.y = u * u * d0.y + 2 * u * v * ctrl.y + v * v * au.y;
+      },
+      onComplete: () => {
+        this.tweenCinematique({
+          targets: doigt,
+          y: fin.y,
+          x: fin.x,
+          delay: 120,
+          duration: 300,
+          ease: 'Sine.easeInOut',
+          onComplete: finir,
+        });
+      },
     });
   }
 
@@ -2159,30 +2264,97 @@ export class PartieScene extends Phaser.Scene {
    * Plus de cases : le nombre de goûters à ramasser se lit d'un coup d'œil.
    */
   private dessinerCartable(bande: Bande, cx: number, cy: number, points: number): void {
-    const g = this.ajouter(this.add.graphics());
+    // Tout est dessiné autour du centre de la boîte, pour qu'elle puisse sauter sur place (DX.6).
+    const g = this.add.graphics();
     const couleur = equipeDe(bande).couleur;
     const n = Math.max(1, this.cour.seuilBonsPoints);
     const l = 150;
-    forme(g, contourRect(cx - l / 2, cy - 22, l, 54, 27, graineDe(cx, cy)), {
+    forme(g, contourRect(-l / 2, -22, l, 54, 27, graineDe(cx, cy)), {
       remplissage: couleur,
       ombre: 4,
       trait: 4,
     });
+    const enfants: Phaser.GameObjects.GameObject[] = [g];
     const [cible] = this.casesCartable(bande, cx, cy);
     if (cible) {
       const icone = cleGouter(1);
       if (this.textures.exists(icone)) {
-        this.ajouter(this.add.image(cible.x, cible.y, icone).setScale(60 / 512));
+        enfants.push(this.add.image(cible.x - cx, cible.y - cy, icone).setScale(60 / 512));
       } else {
-        this.dessinerBiscuit(g, cible.x, cible.y, 16);
+        this.dessinerBiscuit(g, cible.x - cx, cible.y - cy, 16);
       }
     }
-    this.texte(cx + 22, cy + 5, `${Math.min(points, n)} / ${n}`, 30, '#ffffff', {
-      fontStyle: '700',
-      stroke: '#2b2228',
-      strokeThickness: 6,
-    }).setOrigin(0.5);
+    const score = this.add
+      .text(22, 5, `${Math.min(points, n)} / ${n}`, {
+        fontFamily: POLICE,
+        fontSize: '30px',
+        color: '#ffffff',
+        fontStyle: '700',
+        stroke: '#2b2228',
+        strokeThickness: 6,
+      })
+      .setOrigin(0.5);
+    enfants.push(score);
+    const boite = this.ajouter(this.add.container(cx, cy, enfants));
+    this.boitesGouter[bande] = { boite, score, points: Math.min(points, n), n };
+    // Plus qu'un goûter à ramasser : le score bat comme un cœur, « encore un ! ».
+    if (points === n - 1 && this.animations) this.battre(score);
     this.cartables[bande] = this.casesCartable(bande, cx, cy);
+  }
+
+  /** Le score bat doucement en rouge et jaune : il ne manque plus qu'un goûter (DX.6). */
+  private battre(score: Texte): void {
+    score.setColor('#ffe066');
+    this.tweens.add({
+      targets: score,
+      scale: 1.22,
+      duration: 330,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+  }
+
+  /** Un goûter tombe dans la boîte : le score monte, la boîte saute, des étoiles jaillissent (DX.6). */
+  private gouterArrive(bande: Bande): void {
+    const b = this.boitesGouter[bande];
+    if (!b?.boite.active) return;
+    b.points = Math.min(b.n, b.points + 1, this.etat.joueurs[bande].bonsPoints);
+    b.score.setText(`${b.points} / ${b.n}`);
+    this.tweens.killTweensOf(b.boite);
+    b.boite.setScale(1);
+    this.tweens.add({
+      targets: b.boite,
+      scaleX: { from: 1.3, to: 1 },
+      scaleY: { from: 0.8, to: 1 },
+      duration: 520,
+      ease: 'Elastic.easeOut',
+      easeParams: [1.2, 0.45],
+    });
+    for (let k = 0; k < 6; k++) {
+      const a = -Math.PI / 2 + (k - 2.5) * 0.5;
+      const etoile = this.texte(b.boite.x, b.boite.y, '★', 22, '#ffe066', {
+        stroke: COULEURS.texteSombre,
+        strokeThickness: 4,
+      })
+        .setOrigin(0.5)
+        .setDepth(20);
+      this.tweens.add({
+        targets: etoile,
+        x: b.boite.x + Math.cos(a) * 80,
+        y: b.boite.y + Math.sin(a) * 50 + 30,
+        angle: 180,
+        scale: 0.5,
+        alpha: 0,
+        duration: 520,
+        ease: 'Quad.easeOut',
+        onComplete: () => etoile.destroy(),
+      });
+    }
+    if (b.points === b.n - 1) {
+      this.tweens.killTweensOf(b.score);
+      this.battre(b.score);
+    }
   }
 
   /** Un petit biscuit rond : la case pleine d'un cartable, ou le goûter qui vole vers lui. */
@@ -2822,6 +2994,12 @@ export class PartieScene extends Phaser.Scene {
     const avant = this.rangAvant?.bande === bande ? this.rangAvant : null;
     const portailBande = positionLieu(this.cour, bande, 'portail');
     let nouveaux = 0;
+    // Distribution ou main qui remonte : une seule fois, au premier dessin du rang qui suit.
+    const distribuer = this.distribuer && this.animations;
+    const lever = !distribuer && this.leverMain && this.animations && !auRepos;
+    this.distribuer = false;
+    this.leverMain = false;
+    if (distribuer && j.rang.length > 0) jouerSon('pioche');
     j.rang.forEach((el, i) => {
       const malade = j.infirmerie.includes(el.id);
       const cibles = !interactif
@@ -2879,7 +3057,68 @@ export class PartieScene extends Phaser.Scene {
             });
           },
         });
+      } else if (distribuer) {
+        this.distribuerCarte(carte, i, portailBande);
+      } else if (lever) {
+        // La main rangée remonte, carte après carte, quand le tour revient au joueur.
+        const alpha = carte.alpha;
+        carte.setY(carte.y + DESCENTE_REPOS).setAlpha(0.6);
+        this.tweens.add({
+          targets: carte,
+          y: carte.y - DESCENTE_REPOS,
+          alpha,
+          delay: i * 45,
+          duration: 300,
+          ease: 'Back.easeOut',
+        });
       }
+    });
+  }
+
+  /**
+   * Une carte distribuée (DX.3) : elle sort de la pioche, petite et de travers, file à sa place
+   * en tournant, rebondit en s'écrasant un peu à l'arrivée. Les cartes partent l'une après
+   * l'autre, de gauche à droite, comme données par une main.
+   */
+  private distribuerCarte(carte: Phaser.GameObjects.Container, i: number, depart: Point): void {
+    const cible = { x: carte.x, y: carte.y, rotation: carte.rotation, alpha: carte.alpha };
+    const tourne = (i % 2 === 0 ? -1 : 1) * 0.7;
+    const delai = 120 + i * 85;
+    carte
+      .setPosition(depart.x, depart.y)
+      .setRotation(cible.rotation + tourne)
+      .setScale(0.45)
+      .setAlpha(0);
+    this.tweens.add({ targets: carte, alpha: cible.alpha, delay: delai, duration: 60 });
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      delay: delai,
+      duration: 420,
+      ease: 'Back.easeOut',
+      onStart: () => {
+        if (i > 0) vibrer('prise');
+      },
+      onUpdate: (tw) => {
+        const v = tw.getValue() ?? 0;
+        const w = Math.min(1, v);
+        carte.setPosition(
+          depart.x + (cible.x - depart.x) * w,
+          depart.y + (cible.y - depart.y) * v - Math.sin(w * Math.PI) * 90,
+        );
+        carte.setRotation(cible.rotation + tourne * (1 - v));
+        carte.setScale(0.45 + 0.55 * w);
+      },
+      onComplete: () => {
+        carte.setPosition(cible.x, cible.y).setRotation(cible.rotation).setScale(1);
+        this.tweens.add({
+          targets: carte,
+          scaleY: 0.88,
+          scaleX: 1.08,
+          duration: 70,
+          yoyo: true,
+        });
+      },
     });
   }
 
@@ -3070,6 +3309,8 @@ export class PartieScene extends Phaser.Scene {
     let doigt = { x: carte.x, y: carte.y };
     // Pastille sous l'élève tenu : l'îlot où il tombera si on le lâche maintenant.
     let survol: Phaser.GameObjects.Arc | null = null;
+    // Ombre portée de l'élève soulevé (DX.4) : elle suit le doigt avec un peu de retard.
+    let ombre: Phaser.GameObjects.Ellipse | null = null;
     // Aperçu du coup sous le doigt : plaquage, goûters, chemin, victoire.
     let dernierVise: string | null = null;
     let objetsApercu: Phaser.GameObjects.GameObject[] = [];
@@ -3082,6 +3323,15 @@ export class PartieScene extends Phaser.Scene {
     };
     const animer = (_t: number, delta: number): void => {
       pantin?.suivre(doigt.x, doigt.y, Math.min(delta, 50) / 1000);
+      if (ombre) {
+        const k = Math.min(1, delta / 60);
+        const ox = doigt.x + DECALAGE_OMBRE.x;
+        const oy = doigt.y + DECALAGE_OMBRE.y;
+        ombre.setPosition(ombre.x + (ox - ombre.x) * k, ombre.y + (oy - ombre.y) * k);
+        // Plus le doigt va vite, plus l'ombre s'étire.
+        const v = Math.min(1, Math.abs(ox - ombre.x) / 40);
+        ombre.setScale(1 + v * 0.35, 1 - v * 0.2);
+      }
       const vise = noeudSous(this.cour, cibles, { x: doigt.x, y: doigt.y - VISEE }, RAYON_DEPOT);
       if (survol) {
         survol.setVisible(vise !== null);
@@ -3090,6 +3340,8 @@ export class PartieScene extends Phaser.Scene {
       if (vise !== dernierVise) {
         dernierVise = vise;
         effacerApercu();
+        // Un petit « tic » (son et vibration) : ici, on peut le lâcher (DX.8).
+        if (vise) jouerSon('survol');
         if (vise) {
           objetsApercu = this.montrerApercu(
             chouchou
@@ -3109,6 +3361,8 @@ export class PartieScene extends Phaser.Scene {
       pantin = null;
       survol?.destroy();
       survol = null;
+      ombre?.destroy();
+      ombre = null;
     };
 
     carte.on('dragstart', (p: Phaser.Input.Pointer) => {
@@ -3137,6 +3391,16 @@ export class PartieScene extends Phaser.Scene {
           repeat: -1,
           ease: 'Sine.easeInOut',
         });
+        ombre = this.ajouter(
+          this.add.ellipse(
+            doigt.x + DECALAGE_OMBRE.x,
+            doigt.y + DECALAGE_OMBRE.y,
+            84,
+            24,
+            COULEURS.encre,
+            0.22,
+          ),
+        );
         pantin = new PantinVisuel(this, el, doigt.x, doigt.y);
         this.ajouter(pantin.conteneur);
         this.events.on('update', animer);
@@ -3169,6 +3433,25 @@ export class PartieScene extends Phaser.Scene {
         );
       if (!ok) {
         this.mainGuide?.setVisible(true);
+        // Lâché sur la cour, mais pas là : la carte fait « non-non » en revenant (DX.11). Ramené
+        // sur la main (on a changé d'avis), elle revient simplement.
+        const surLaCour = p.worldY < RANG.y - RANG.hauteurCarte / 2;
+        if (surLaCour && this.animations) {
+          vibrerMotif([15, 60, 15]);
+          const angle = carte.angle;
+          this.time.delayedCall(200, () => {
+            if (!carte.active) return;
+            this.tweens.add({
+              targets: carte,
+              angle: { from: angle - 9, to: angle + 9 },
+              duration: 70,
+              yoyo: true,
+              repeat: 2,
+              ease: 'Sine.easeInOut',
+              onComplete: () => carte.setAngle(angle),
+            });
+          });
+        }
         // Retour au rang : la carte revient en rebondissant.
         if (avecPantin) {
           carte.setPosition(p.worldX, p.worldY - HAUTEUR_PRISE / 2);
@@ -3517,6 +3800,7 @@ export class PartieScene extends Phaser.Scene {
           const lancer = (): void => {
             this.rangement = false;
             this.presentation = false;
+            this.distribuer = true;
             this.enPied = null;
             this.medaillonArrive = true;
             this.rafraichir();
@@ -3617,6 +3901,7 @@ export class PartieScene extends Phaser.Scene {
         TEXTES.boutons.pret(b),
         () => {
           this.ctrl.reprendre();
+          this.distribuer = true;
           this.rafraichir();
         },
         { largeur: 440, hauteur: 92, taille: 32, couleur: COULEURS.jaune },
@@ -4122,12 +4407,29 @@ export class PartieScene extends Phaser.Scene {
   private plaquage(id: string, badge: Phaser.GameObjects.Container, role: RoleId): void {
     const p = this.pos(id);
     jouerSon('plaque');
-    this.secousse(0.014, 240);
+    this.ambiance.effrayer();
+    // Arrêt sur image (DX.5) : tout se fige 90 ms sur une image de choc (éclat blanc cerclé
+    // d'encre), puis la secousse et le reste partent d'un coup : le choc a du poids.
+    if (this.animations) {
+      this.tweens.timeScale = 0;
+      const eclat = this.ajouter(this.add.graphics());
+      const pts: Point[] = [];
+      for (let k = 0; k < 20; k++) {
+        const r = k % 2 === 0 ? 92 : 46;
+        const a = (k / 20) * Math.PI * 2 + 0.1;
+        pts.push({ x: p.x + Math.cos(a) * r, y: p.y - 10 + Math.sin(a) * r * 0.8 });
+      }
+      forme(eclat, pts, { remplissage: 0xffffff, trait: 5 });
+      this.time.delayedCall(90, () => {
+        eclat.destroy();
+        this.tweens.timeScale = 1;
+        this.secousse(0.016, 260);
+      });
+    } else {
+      this.secousse(0.014, 240);
+    }
     // Le nuage de bagarre, par-dessus l'îlot (DF.38).
     jouerIncrust(this, 'plaquage', p.x, p.y - 10, 260);
-    // Arrêt sur image : tout se fige un très court instant, ça donne du poids au choc.
-    this.tweens.timeScale = 0.05;
-    this.time.delayedCall(70, () => (this.tweens.timeScale = 1));
     // L'adversaire plaqué : son badge s'aplatit sous l'élève, avec des étoiles qui tournent.
     const adv = this.bandeActive === 'rouge' ? 'bleu' : 'rouge';
     const plaqueBadge = this.ajouter(creerBadge(this, adv, role, 40));
@@ -4513,6 +4815,7 @@ export class PartieScene extends Phaser.Scene {
         biscuit.setVisible(true);
         this.volerEnCloche(biscuit, c, { x: cible.x, y: cible.y + MONTEE }, 700, () => {
           this.secousse(0.003, 80);
+          this.gouterArrive(bande);
         });
       });
     }
@@ -5112,7 +5415,7 @@ export class PartieScene extends Phaser.Scene {
           // Revanche : même carte, mêmes bandes, sans repasser par la fiche. En ligne, on
           // rouvre une partie et on la propose au même ami (choix de la carte et de la bande).
           rejouer: () => (this.enLigne ? void this.revancheEnLigne() : this.revanche()),
-          accueil: () => this.scene.start('accueil'),
+          accueil: () => allerA(this, 'accueil'),
           bouton: (x, y, t, f, st) => creerBouton(this, x, y, t, f, st),
         },
         entree,
@@ -5314,6 +5617,7 @@ export class PartieScene extends Phaser.Scene {
       TEXTES_TUTO.commencer,
       () => {
         this.tutoIntro = false;
+        this.distribuer = true;
         this.rafraichir();
       },
       { largeur: 340, hauteur: 84, taille: 34, couleur: COULEURS.jaune },
@@ -5395,9 +5699,9 @@ export class PartieScene extends Phaser.Scene {
         // La première vraie partie : contre l'ordi facile, on choisit sa carte et sa bande.
         const d: DonneesPartie = { ...this.donnees, graine: Date.now(), ordi: 'facile' };
         delete d.tuto;
-        this.scene.start('choix', d);
+        allerA(this, 'choix', d);
       } else {
-        this.scene.restart({ ...this.donnees, graine: Date.now(), tuto: lecon + 1 });
+        allerA(this, 'partie', { ...this.donnees, graine: Date.now(), tuto: lecon + 1 });
       }
     };
     const yb = y0 + h - (derniere ? 150 : 64);
@@ -5424,7 +5728,7 @@ export class PartieScene extends Phaser.Scene {
             LARGEUR / 2,
             yb + 92,
             TEXTES_TUTO.accueilRetour,
-            () => this.scene.start('accueil'),
+            () => allerA(this, 'accueil'),
             {
               largeur: 260,
               hauteur: 64,
@@ -5473,14 +5777,14 @@ export class PartieScene extends Phaser.Scene {
   /** On passe le tuto : il ne sera plus proposé, retour à l'accueil. */
   private quitterTuto(): void {
     ecrireTutoAFaire(false);
-    this.scene.start('accueil');
+    allerA(this, 'accueil');
   }
 
   /** Revanche en solo ou à deux : la même partie, nouvelle donne, tout de suite. */
   private revanche(): void {
     const donnees: DonneesPartie = { ...this.donnees, graine: Date.now(), revanche: true };
     delete donnees.reprise;
-    this.scene.restart(donnees);
+    allerA(this, 'partie', donnees);
   }
 
   /**
@@ -5500,7 +5804,7 @@ export class PartieScene extends Phaser.Scene {
     }
     const mode = this.enLigne?.vue.reglages.mode ?? 'direct';
     const enLigne: EtapeEnLigne = ami ? { etape: 'hote', ami, mode } : { etape: 'menu' };
-    this.scene.start(ami ? 'choix' : 'enLigne', { ...this.donnees, enLigne });
+    allerA(this, ami ? 'choix' : 'enLigne', { ...this.donnees, enLigne });
   }
 
   /**

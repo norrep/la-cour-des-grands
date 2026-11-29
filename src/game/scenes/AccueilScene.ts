@@ -16,12 +16,15 @@ import {
   ecrireConseils,
   ecrireNiveauOrdi,
   ecrireSons,
+  ecrireVibrations,
   lireConseils,
   lireNiveauOrdi,
   lireSons,
+  lireVibrations,
   lireTutoAFaire,
 } from '../preferences';
 import { activerSons, jouerSon } from '../sons';
+import { activerVibrations, vibrer, vibreurDisponible } from '../vibrations';
 import { creerBouton } from '../ui/bouton';
 import { contourRect, contourRond, forme, graineDe } from '../ui/style';
 import { cadrer, decorPlein } from '../ui/ecran';
@@ -41,6 +44,7 @@ import { DuoAccueil } from '../ui/duoAccueil';
 import { normaliserCode } from '../../reseau/codes';
 import type { EtapeEnLigne } from '../enLigne/etapes';
 import { codeDeLAdresse, jeuEnLigneDisponible, partiesATonTour } from '../enLigne/session';
+import { allerA } from '../ui/transitionScene';
 
 export interface DonneesPartie {
   equipements: boolean;
@@ -81,6 +85,7 @@ export class AccueilScene extends Phaser.Scene {
   create(): void {
     cadrer(this);
     activerSons(lireSons());
+    activerVibrations(lireVibrations());
     // De retour à l'accueil : les Écoliers contre eux-mêmes (rouges et bleus), sur la récré.
     choisirEquipes({ rouge: 'ecoliers', bleu: 'ecoliers' });
     choisirCarte('cour-premier-jour');
@@ -98,7 +103,8 @@ export class AccueilScene extends Phaser.Scene {
       url.searchParams.delete('code');
       history.replaceState(null, '', url);
       const propre = normaliserCode(code);
-      this.scene.start(
+      allerA(
+        this,
         propre ? 'choix' : 'enLigne',
         this.donneesEnLigne(propre ? { etape: 'invite', code: propre } : { etape: 'code' }),
       );
@@ -131,7 +137,7 @@ export class AccueilScene extends Phaser.Scene {
         void Promise.all([
           preparerEquipes(this, Object.values(tenuesPour(equipes))).catch(() => undefined),
           preparerCarte(this, carte),
-        ]).then(() => this.scene.start('partie', { ...d, carte, equipes, reprise: sauvee.etat }));
+        ]).then(() => allerA(this, 'partie', { ...d, carte, equipes, reprise: sauvee.etat }));
       },
       { largeur: 360, hauteur: 60, taille: 24, couleur: COULEURS.ilot },
     );
@@ -268,7 +274,7 @@ export class AccueilScene extends Phaser.Scene {
         graine: Date.now(),
         ...(ordi ? { ordi } : {}),
       };
-      this.scene.start('choix', donnees);
+      allerA(this, 'choix', donnees);
     };
 
     // La toute première partie contre l'ordi commence par le tuto (on peut le passer, DJ.4).
@@ -326,7 +332,7 @@ export class AccueilScene extends Phaser.Scene {
         cx + l / 2 + 7,
         912,
         TEXTES.enLigne.bouton,
-        () => this.scene.start('enLigne', this.donneesEnLigne({ etape: 'menu' })),
+        () => allerA(this, 'enLigne', this.donneesEnLigne({ etape: 'menu' })),
         { largeur: l, hauteur: 92, taille: 24, couleur: COULEURS.ilot },
       );
       void this.repereATonTour(cx + l + 7 - 14, 912 - 46 + 4);
@@ -389,7 +395,7 @@ export class AccueilScene extends Phaser.Scene {
       preparerEquipes(this, Object.values(tenuesPour(equipes))).catch(() => undefined),
       preparerCarte(this, carte),
     ]).then(() =>
-      this.scene.start('partie', {
+      allerA(this, 'partie', {
         equipements: false,
         conseils: false,
         graine: Date.now(),
@@ -441,7 +447,8 @@ export class AccueilScene extends Phaser.Scene {
     const cx = LARGEUR / 2;
     const dev = new URLSearchParams(location.search).has('dev');
     const l = BLOC + 40;
-    const lignes = dev ? 4 : 3;
+    const vibreur = vibreurDisponible();
+    const lignes = 3 + (dev ? 1 : 0) + (vibreur ? 1 : 0);
     const h = 200 + lignes * 76 + 110;
     const y0 = HAUTEUR / 2 - h / 2;
     const voile = this.add
@@ -480,6 +487,13 @@ export class AccueilScene extends Phaser.Scene {
       ecrireSons(v);
       activerSons(v);
     });
+    // Seulement sur un téléphone qui sait vibrer depuis la page (DX.1).
+    if (vibreur)
+      ligne(TEXTES.accueil.vibrations, lireVibrations, (v) => {
+        ecrireVibrations(v);
+        activerVibrations(v);
+        if (v) vibrer('aToi');
+      });
     if (dev) {
       // Style des élèves : chaque appui passe au skin suivant et redessine l'accueil.
       let changement = false;

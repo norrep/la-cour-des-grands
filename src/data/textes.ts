@@ -124,6 +124,7 @@ export const TEXTES = {
     equipements: 'Équipements',
     conseils: 'Conseils',
     sons: 'Sons',
+    vibrations: 'Vibrations',
     style: (nom: string) => `Style : ${nom}`,
     reglages: 'Réglages',
     reprendre: 'Reprendre ma partie',

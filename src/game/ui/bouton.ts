@@ -61,17 +61,42 @@ export function creerBouton(
   bouton.setSize(largeur, hauteur + ombre);
   if (actif) {
     bouton.setInteractive({ useHandCursor: true });
-    const relever = () => face.setPosition(0, 0);
-    bouton.on('pointerdown', () => face.setPosition(2, ombre - 1));
+    // Pâte à modeler (DX.7) : enfoncé, le bouton s'écrase ; relâché, il rebondit en gigotant.
+    const relever = (): void => {
+      face.setPosition(0, 0);
+      scene.tweens.killTweensOf(face);
+      scene.tweens.add({
+        targets: face,
+        scaleX: 1,
+        scaleY: 1,
+        duration: 120,
+        ease: 'Quad.easeOut',
+      });
+    };
+    bouton.on('pointerdown', () => {
+      face.setPosition(2, ombre - 1);
+      scene.tweens.killTweensOf(face);
+      scene.tweens.add({
+        targets: face,
+        scaleX: 1.07,
+        scaleY: 0.88,
+        duration: 70,
+        ease: 'Quad.easeOut',
+      });
+    });
     bouton.on('pointerout', relever);
     bouton.on('pointerup', () => {
-      relever();
+      face.setPosition(0, 0);
+      scene.tweens.killTweensOf(face);
+      face.setScale(1);
+      scene.tweens.killTweensOf(bouton);
       scene.tweens.add({
         targets: bouton,
-        scaleX: { from: 1.06, to: 1 },
-        scaleY: { from: 0.94, to: 1 },
-        duration: 220,
-        ease: 'Back.easeOut',
+        scaleX: { from: 0.9, to: 1 },
+        scaleY: { from: 1.14, to: 1 },
+        duration: 520,
+        ease: 'Elastic.easeOut',
+        easeParams: [1.1, 0.4],
       });
       jouerSon('bouton');
       action();

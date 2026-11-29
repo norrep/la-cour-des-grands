@@ -3,6 +3,7 @@
  * `FICHIERS_SONS`. En attendant, un petit bruitage synthétisé (provisoire) le remplace.
  */
 import { avecVersion } from '../version';
+import { vibrer } from './vibrations';
 
 export type SonId =
   | 'bouton'
@@ -21,7 +22,9 @@ export type SonId =
   | 'pendule'
   | 'passe'
   /** Le tour revient au joueur (DL.7). */
-  | 'aToi';
+  | 'aToi'
+  /** L'élève glissé passe au-dessus d'un îlot où il peut se poser (DX.8). */
+  | 'survol';
 
 /** Fichiers audio définitifs, ton « dessin animé » (DF.41). Les autres sons gardent leur bruitage provisoire. */
 export const FICHIERS_SONS: Partial<Record<SonId, string>> = {
@@ -50,6 +53,7 @@ const BRUITAGES: Record<
   { notes: [number, number][]; onde: OscillatorType; volume: number }
 > = {
   bouton: { notes: [[660, 0.04]], onde: 'triangle', volume: 0.12 },
+  survol: { notes: [[1180, 0.025]], onde: 'triangle', volume: 0.06 },
   prise: {
     notes: [
       [420, 0.05],
@@ -179,6 +183,25 @@ const BRUITAGES: Record<
 };
 
 let contexte: AudioContext | null = null;
+
+/**
+ * Sons des gestes répétés à chaque coup : leur hauteur change un peu à chaque fois (± 7 %), pour
+ * que l'oreille ne se lasse pas (DX.9). Les sons longs (victoire, sifflet…) restent identiques.
+ */
+const VARIES: ReadonlySet<SonId> = new Set<SonId>([
+  'bouton',
+  'prise',
+  'pose',
+  'plaque',
+  'glissade',
+  'pioche',
+  'survol',
+  'gouter',
+]);
+
+function variation(id: SonId): number {
+  return VARIES.has(id) ? 0.93 + Math.random() * 0.14 : 1;
+}
 let actifs = true;
 
 export function activerSons(oui: boolean): void {
@@ -192,11 +215,20 @@ export function dureeBruitage(id: SonId): number {
 
 /** Joue un son. Ne fait rien (sans erreur) si le son est coupé ou si l'audio est indisponible. */
 export function jouerSon(id: SonId): void {
+  // Les vibrations ont leur propre réglage : elles marchent aussi le son coupé (DX.1).
+  vibrer(id);
   if (!actifs) return;
   try {
     const fichier = FICHIERS_SONS[id];
+    const k = variation(id);
     if (fichier) {
-      void new Audio(fichier).play().catch(() => undefined);
+      const audio = new Audio(fichier);
+      if (k !== 1) {
+        // La hauteur suit la vitesse (sinon le navigateur garderait la même note).
+        (audio as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = false;
+        audio.playbackRate = k;
+      }
+      void audio.play().catch(() => undefined);
       return;
     }
     const Ctx =
@@ -212,7 +244,7 @@ export function jouerSon(id: SonId): void {
         const osc = contexte.createOscillator();
         const gain = contexte.createGain();
         osc.type = b.onde;
-        osc.frequency.setValueAtTime(freq, t);
+        osc.frequency.setValueAtTime(freq * k, t);
         gain.gain.setValueAtTime(b.volume, t);
         gain.gain.exponentialRampToValueAtTime(0.001, t + duree);
         osc.connect(gain).connect(contexte.destination);

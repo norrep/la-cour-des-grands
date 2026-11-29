@@ -21,6 +21,7 @@ import { jouerSon } from '../sons';
 import { avecVersion } from '../../version';
 import { DECOR, JOSIANE } from './ChargementScene';
 import type { DonneesPartie } from './AccueilScene';
+import { allerA } from '../ui/transitionScene';
 
 const APERCU = (id: CarteId): string => `apercu-${id}`;
 
@@ -101,9 +102,9 @@ export class ChoixScene extends Phaser.Scene {
   /** Revenir avant le choix de la carte : à l'accueil, ou au menu du jeu en ligne. */
   private sortir(): void {
     if (this.donnees.enLigne) {
-      this.scene.start('enLigne', { ...this.donnees, enLigne: { etape: 'menu' } });
+      allerA(this, 'enLigne', { ...this.donnees, enLigne: { etape: 'menu' } });
     } else {
-      this.scene.start('accueil');
+      allerA(this, 'accueil');
     }
   }
 
@@ -528,7 +529,7 @@ export class ChoixScene extends Phaser.Scene {
   private choisir(id: EquipeId): void {
     const enLigne = this.donnees.enLigne;
     if (enLigne?.etape === 'invite') {
-      this.scene.start('enLigne', {
+      allerA(this, 'enLigne', {
         ...this.donnees,
         enLigne: { etape: 'rejoindre', code: enLigne.code, equipe: id },
       });
@@ -536,7 +537,7 @@ export class ChoixScene extends Phaser.Scene {
     }
     if (enLigne) {
       // L'hôte ouvre la partie avec sa bande ; l'ami choisira la sienne en arrivant.
-      this.scene.start('enLigne', {
+      allerA(this, 'enLigne', {
         ...this.donnees,
         carte: this.carte,
         equipes: { rouge: id, bleu: id },
@@ -559,6 +560,46 @@ export class ChoixScene extends Phaser.Scene {
     void this.lancer({ rouge: bas, bleu: haut });
   }
 
+  /** Un ballon de récré qui rebondit sur son ombre, en s'écrasant au sol (DX.12). */
+  private ballonQuiRebondit(x: number, sol: number): Phaser.GameObjects.Container {
+    const ombre = this.add.ellipse(0, 0, 70, 16, COULEURS.encre, 0.25);
+    const g = this.add.graphics();
+    forme(g, contourRond(0, -32, 32, 41), { remplissage: 0xff8a5c, trait: 5 });
+    g.lineStyle(4, COULEURS.encre, 1);
+    g.beginPath();
+    g.arc(0, -32, 32, -2.2, -0.9);
+    g.strokePath();
+    g.lineStyle(4, 0xffffff, 0.6);
+    g.beginPath();
+    g.arc(-8, -42, 14, 3.4, 4.4);
+    g.strokePath();
+    const ballon = this.add.container(0, 0, [g]);
+    const c = this.add.container(x, sol, [ombre, ballon]);
+    c.setAlpha(0);
+    this.tweens.add({ targets: c, alpha: 1, duration: 150 });
+    // Monte en ralentissant, retombe en accélérant, s'écrase au sol.
+    this.tweens.chain({
+      targets: ballon,
+      loop: -1,
+      tweens: [
+        { y: -150, scaleX: 0.95, scaleY: 1.06, duration: 380, ease: 'Quad.easeOut' },
+        { y: 0, scaleX: 1, scaleY: 1, duration: 380, ease: 'Quad.easeIn' },
+        { scaleX: 1.25, scaleY: 0.75, duration: 70, yoyo: true, ease: 'Quad.easeOut' },
+      ],
+    });
+    this.tweens.add({
+      targets: ombre,
+      scale: 0.55,
+      alpha: 0.12,
+      duration: 380,
+      yoyo: true,
+      repeat: -1,
+      repeatDelay: 140,
+      ease: 'Quad.easeOut',
+    });
+    return c;
+  }
+
   /** L'ordi tire sa bande au hasard de la graine, la même que le joueur comprise (miroir). */
   private equipeOrdi(): EquipeId {
     return ORDRE_EQUIPES[Math.abs(this.donnees.graine) % ORDRE_EQUIPES.length] ?? 'ecoliers';
@@ -567,11 +608,16 @@ export class ChoixScene extends Phaser.Scene {
   private async lancer(equipes: Record<Bande, EquipeId>): Promise<void> {
     const c = this.vider();
     c.add(this.texte(LARGEUR / 2, HAUTEUR / 2, TEXTES.choixPartie.chargement, 32, 600));
+    // Un ballon qui rebondit pendant le chargement (DX.12). Il n'apparaît que si l'attente dure :
+    // une carte déjà chargée part tout de suite, sans clignotement.
+    this.time.delayedCall(250, () => {
+      if (c.active) c.add(this.ballonQuiRebondit(LARGEUR / 2, HAUTEUR / 2 - 70));
+    });
     await Promise.all([
       preparerEquipes(this, Object.values(tenuesPour(equipes))).catch(() => undefined),
       preparerCarte(this, this.carte),
     ]);
     const donnees: DonneesPartie = { ...this.donnees, carte: this.carte, equipes };
-    this.scene.start('partie', donnees);
+    allerA(this, 'partie', donnees);
   }
 }
