@@ -245,65 +245,6 @@ function rangeeGouters(
   return g;
 }
 
-/** Un petit nuage gris qui pleut, dessiné au trait du jeu ; il flotte et ses gouttes tombent. */
-function nuageTriste(
-  scene: Phaser.Scene,
-  x: number,
-  y: number,
-  largeur: number,
-  phase: number,
-): Phaser.GameObjects.Container {
-  const l = largeur;
-  const nuage = scene.add.graphics();
-  const bosses: [number, number, number][] = [
-    [-0.3, 0.06, 0.24],
-    [-0.06, -0.12, 0.3],
-    [0.24, -0.02, 0.26],
-    [0.4, 0.12, 0.16],
-    [-0.46, 0.16, 0.14],
-  ];
-  // Trait d'abord (bosses un peu plus grosses en encre), puis l'aplat par-dessus : un seul contour.
-  nuage.fillStyle(COULEURS.encre, 1);
-  for (const [bx, by, r] of bosses) nuage.fillCircle(bx * l, by * l, r * l + 4);
-  nuage.fillRoundedRect(-0.5 * l - 4, 0.02 * l - 4, l + 8, 0.28 * l + 8, 0.14 * l);
-  nuage.fillStyle(0x9b98a6, 1);
-  for (const [bx, by, r] of bosses) nuage.fillCircle(bx * l, by * l, r * l);
-  nuage.fillRoundedRect(-0.5 * l, 0.02 * l, l, 0.28 * l, 0.14 * l);
-  nuage.fillStyle(0xbdbac6, 1);
-  nuage.fillCircle(-0.12 * l, -0.2 * l, 0.1 * l);
-  const pluie = scene.add.graphics();
-  const c = scene.add.container(x, y, [pluie, nuage]);
-  const sans = (window as unknown as { __sansAnimations?: boolean }).__sansAnimations;
-  const gouttes = [-0.3, -0.05, 0.2, 0.38];
-  const maj = (): void => {
-    if (!c.active) {
-      scene.events.off(Phaser.Scenes.Events.UPDATE, maj);
-      return;
-    }
-    const t = (sans ? 0.4 : scene.time.now / 1000) + phase;
-    c.setY(y + Math.sin(t * 1.4) * 4);
-    pluie.clear();
-    gouttes.forEach((gx, k) => {
-      const q = (t * 0.9 + k * 0.37) % 1;
-      const gy = 0.3 * l + q * l * 0.75;
-      pluie.fillStyle(0x7fb4e6, 1 - q * 0.8);
-      pluie.lineStyle(2.5, COULEURS.encre, 1 - q * 0.8);
-      const r = 0.045 * l;
-      const pts = [
-        { x: gx * l, y: gy - r * 2.2 },
-        { x: gx * l + r, y: gy },
-        { x: gx * l, y: gy + r },
-        { x: gx * l - r, y: gy },
-      ];
-      pluie.fillPoints(pts, true);
-      pluie.strokePoints(pts, true);
-    });
-  };
-  maj();
-  scene.events.on(Phaser.Scenes.Events.UPDATE, maj);
-  return c;
-}
-
 function acteurs(
   scene: Phaser.Scene,
   bande: Bande,
@@ -316,9 +257,6 @@ function acteurs(
     const ombre = scene.add.ellipse(0, 0, a.hauteur * 0.5, a.hauteur * 0.09, COULEURS.encre, 0.25);
     const c = scene.add.container(r.x, r.y, [ombre, a.objet]);
     animerHumeur(scene, a, humeur, i * 0.37);
-    // Le petit nuage de pluie de la défaite, au-dessus de la tête (comme dans la vidéo).
-    if (humeur === 'boude')
-      c.add(nuageTriste(scene, a.hauteur * 0.12, -a.hauteur - 22, 92, i * 0.9));
     return c;
   });
 }
