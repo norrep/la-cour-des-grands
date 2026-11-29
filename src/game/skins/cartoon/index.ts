@@ -190,6 +190,10 @@ export const SKIN_CARTOON: Skin = {
     const t = equipeDe(bande).id;
     return TENUES_VICTOIRE.includes(t) ? `videos/cartoon/defaite-${t}.mp4` : undefined;
   },
+  videoDefaite: (bande) => {
+    const t = equipeDe(bande).id;
+    return TENUES_VICTOIRE.includes(t) ? `videos/cartoon/defaite-${t}.mp4` : undefined;
+  },
   eleve(scene, bande, role, taille) {
     const r = rig(bande, role);
     const echelle = (HAUTEUR_REF * taille) / PIXELS_REF;
