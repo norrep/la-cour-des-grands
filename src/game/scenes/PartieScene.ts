@@ -739,9 +739,6 @@ export class PartieScene extends Phaser.Scene {
     // Le doigt invisible : l'élève pend au-dessus, son milieu vise l'îlot (comme pour le joueur).
     const doigt = { x: depart.x, y: depart.y + VISEE };
     const fin = { x: arrivee.x, y: arrivee.y + VISEE };
-    // Point d'hésitation : un peu à côté de l'îlot, du côté d'où il vient.
-    const cote = depart.x < arrivee.x ? -1 : 1;
-    const hesite = { x: fin.x + cote * 55, y: fin.y - 45 };
     const pantin = new PantinVisuel(this, el, doigt.x, doigt.y);
     pantin.conteneur.setDepth(40);
     const ombre = this.add
@@ -759,30 +756,38 @@ export class PartieScene extends Phaser.Scene {
       ombre.destroy();
       suite();
     };
+    // Un seul geste lent et continu (DX.10) : l'élève sort de la main en apparaissant, suit une
+    // courbe qui monte un peu puis redescend, ralentit au-dessus de l'îlot et s'y pose en douceur.
+    pantin.conteneur.setAlpha(0);
+    ombre.setAlpha(0);
+    this.tweenCinematique({ targets: [pantin.conteneur], alpha: 1, duration: 220 });
+    this.tweenCinematique({ targets: [ombre], alpha: 1, duration: 220 });
+    const au = { x: fin.x, y: fin.y - 34 };
+    const ctrl = {
+      x: (depart.x + au.x) / 2,
+      y: Math.min(doigt.y, au.y) - 110,
+    };
+    const d0 = { ...doigt };
     this.tweenCinematique({
-      targets: doigt,
-      x: hesite.x,
-      y: hesite.y,
-      duration: 520,
+      targets: { v: 0 },
+      v: 1,
+      duration: 1150,
       ease: 'Sine.easeInOut',
+      onUpdate: (tw) => {
+        const v = (tw.targets[0] as { v: number }).v;
+        const u = 1 - v;
+        doigt.x = u * u * d0.x + 2 * u * v * ctrl.x + v * v * au.x;
+        doigt.y = u * u * d0.y + 2 * u * v * ctrl.y + v * v * au.y;
+      },
       onComplete: () => {
-        // Il hésite : un petit va-et-vient au-dessus de la cour, puis il se décide.
         this.tweenCinematique({
           targets: doigt,
-          x: hesite.x - cote * 14,
-          duration: 140,
-          yoyo: true,
+          y: fin.y,
+          x: fin.x,
+          delay: 120,
+          duration: 300,
           ease: 'Sine.easeInOut',
-          onComplete: () => {
-            this.tweenCinematique({
-              targets: doigt,
-              x: fin.x,
-              y: fin.y,
-              duration: 240,
-              ease: 'Quad.easeIn',
-              onComplete: finir,
-            });
-          },
+          onComplete: finir,
         });
       },
     });
