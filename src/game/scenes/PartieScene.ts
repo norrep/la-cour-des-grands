@@ -515,6 +515,10 @@ export class PartieScene extends Phaser.Scene {
     for (const t of this.tweens.getTweens()) if (!this.tweensCinematique.has(t)) t.stop();
     // Leurs tweens arrêtés, les incrustations (nuage, réveil) resteraient figées (DB.7).
     effacerIncrustations(this);
+    // Les pigeons survivent au redessin : on les sort du calque avant de le vider (DX.13).
+    const perchoir = this.ambiance.perchoir;
+    if (perchoir?.parentContainer) this.dyn.remove(perchoir);
+    perchoir?.setVisible(false);
     this.dyn.removeAll(true);
     this.badges.clear();
     this.surbrillances = [];
@@ -525,11 +529,15 @@ export class PartieScene extends Phaser.Scene {
     // va déjà jusqu'au bord).
     const avantHud = this.dyn.length + 1;
     // Pendant la fiche de la cour, son bandeau remplace celui du jeu.
-    if (!(this.presentation && this.ctrl.phase === 'passe')) this.dessinerHud();
+    const hud = !(this.presentation && this.ctrl.phase === 'passe');
+    if (hud) this.dessinerHud();
     for (const o of this.dyn.list.slice(avantHud)) {
       const objet = o as unknown as { y: number };
       objet.y += MONTEE;
     }
+    // Juste au-dessus du papier du bandeau (premier objet du HUD), sous tout le reste.
+    // Pas pendant le tuto : la bulle de la leçon couvre le bandeau, ils seraient cachés dessous.
+    if (hud && perchoir && this.tuto === null) this.dyn.addAt(perchoir.setVisible(true), avantHud);
     const adverse = this.ctrl.phase === 'jeu' && this.tourOrdi;
     if (this.etaitTourAdverse && !adverse && this.ctrl.phase === 'jeu') this.leverMain = true;
     // Plus de zone de notes : le rang reste toujours visible, et les explications viennent en

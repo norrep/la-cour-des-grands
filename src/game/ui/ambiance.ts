@@ -19,6 +19,11 @@ import { DESCENTE, MONTEE, versEcran } from '../disposition';
 export interface Ambiance {
   /** Un grand bruit sur la cour (plaquage…) : les animaux se sauvent. */
   effrayer(): void;
+  /**
+   * Les animaux perchés sur le bandeau du haut (pigeons). L'écran de jeu glisse ce calque juste
+   * au-dessus du papier du bandeau, sous tout le reste (cartables, pendule, bulles, leçons…).
+   */
+  perchoir?: Phaser.GameObjects.Container;
 }
 
 interface Point {
@@ -120,6 +125,7 @@ function dessinerAile(ailes: Phaser.GameObjects.Graphics, ouverture: number): vo
 const BORD_BANDEAU = 94 + MONTEE;
 
 function pigeons(scene: Phaser.Scene): Ambiance {
+  const perchoir = scene.add.container(0, 0).setVisible(false);
   // Sur le bord du bandeau, entre chaque cartable et la pendule du milieu.
   const perchoirs: [number, number, 1 | -1][] = [
     [238, BORD_BANDEAU, 1],
@@ -128,8 +134,7 @@ function pigeons(scene: Phaser.Scene): Ambiance {
   const liste: Pigeon[] = perchoirs.map(([x, y, sens], i) => {
     const p = { x, y };
     const d = dessinerPigeon(scene);
-    // Au-dessus du bandeau, qui est redessiné à chaque coup.
-    d.corps.setDepth(5);
+    perchoir.add(d.corps);
     d.corps.setPosition(p.x, p.y - 16).setScale(sens * 1.3, 1.3);
     dessinerAile(d.ailes, 0);
     const pigeon: Pigeon = {
@@ -211,6 +216,7 @@ function pigeons(scene: Phaser.Scene): Ambiance {
   });
 
   return {
+    perchoir,
     effrayer: () => {
       const t = scene.time.now;
       liste.forEach((p, i) => {
