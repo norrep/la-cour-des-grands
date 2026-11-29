@@ -521,6 +521,13 @@ function phaseDe(texte: string): number {
   return ((h >>> 0) % 10000) / 1000;
 }
 
+/**
+ * Émis par le porteur quand la marionnette commence un geste (bras levés, danse…) : la carte de la
+ * main qui la porte passe alors devant ses voisines, pour que les bras qui débordent ne passent pas
+ * sous la carte d'à côté.
+ */
+export const EVENEMENT_GESTE = 'geste';
+
 export interface OptionsVie {
   caractere: Caractere;
   /** En buste (carte, pastille) : mêmes mouvements, plus doux, sans saut ni jambes. */
@@ -568,7 +575,10 @@ export function animerMarionnette(
       if (geste === null && temps > prochain) {
         const choix = profil.gestes[Math.floor(Math.random() * profil.gestes.length)] ?? 'saut';
         const faire = GESTES[choix];
-        if (faire) geste = { faire, debut: temps };
+        if (faire) {
+          geste = { faire, debut: temps };
+          porteur.emit(EVENEMENT_GESTE, choix);
+        }
       }
       if (geste && !geste.faire((temps - geste.debut) / 1000, pose)) {
         geste = null;
