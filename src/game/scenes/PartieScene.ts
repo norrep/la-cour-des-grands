@@ -4269,6 +4269,7 @@ export class PartieScene extends Phaser.Scene {
         this.victoire(
           ev.raison === 'cabane',
           this.videoDeVictoire(ev.gagnant, ev.raison) !== undefined,
+          this.aPerdu(ev.gagnant),
         );
         break;
       default:
@@ -4831,12 +4832,26 @@ export class PartieScene extends Phaser.Scene {
    */
   private videoDeVictoire(gagnant: Bande, raison: RaisonFin): string | undefined {
     if (!this.animations || this.tuto !== null || raison === 'sonnerie') return undefined;
+    // Le perdant ne voit pas la fête de l'autre bande : il a son écran de défaite.
+    if (this.aPerdu(gagnant)) return undefined;
     return skinActif().videoVictoire?.(gagnant, raison);
   }
 
-  private victoire(parCabane: boolean, videoAVenir = false): void {
+  /** Notre bande, quand ce téléphone joue un camp (contre l'ordinateur ou en ligne). */
+  private maBande(): Bande | null {
+    return this.enLigne ? this.enLigne.bande : this.ordi ? adversaire(this.ordi.bande) : null;
+  }
+
+  /** Ce téléphone a perdu la partie (jamais à deux sur le même téléphone). */
+  private aPerdu(gagnant: Bande): boolean {
+    const moi = this.maBande();
+    return moi !== null && moi !== gagnant;
+  }
+
+  private victoire(parCabane: boolean, videoAVenir = false, perdu = false): void {
     // Le tutoriel joue la fanfare sur son propre écran de fin de leçon.
-    if (!videoAVenir && this.tuto === null) jouerSon('victoire');
+    if (perdu) jouerSon('defaite');
+    else if (!videoAVenir && this.tuto === null) jouerSon('victoire');
     if (!this.animations) return;
     if (parCabane) this.secousse(0.02, 400);
     const couleurs = [COULEURS.rouge, COULEURS.bleu, COULEURS.allume, COULEURS.craie, 0x8fbf6a];
@@ -5379,6 +5394,8 @@ export class PartieScene extends Phaser.Scene {
           if (url) this.videoVictoire(url, () => this.rafraichir());
           else this.rafraichir();
         },
+        // La vidéo de victoire joue en case sur la cour (pas de plein écran) : pas de rideau.
+        { rideau: this.videoDeVictoire(fin.gagnant, raison) === undefined },
       );
       return;
     }
@@ -5387,11 +5404,7 @@ export class PartieScene extends Phaser.Scene {
       this.dessinerFinLecon(this.tuto);
       return;
     }
-    const moi: Bande | null = this.enLigne
-      ? this.enLigne.bande
-      : this.ordi
-        ? adversaire(this.ordi.bande)
-        : null;
+    const moi = this.maBande();
     const vue = moi === null ? 'neutre' : moi === fin.gagnant ? 'gagne' : 'perdu';
     const qui = this.enLigne
       ? TEXTES.enLigne.gagnant(fin.gagnant === this.enLigne.bande, this.enLigne.vue.adversaire)
@@ -5821,18 +5834,28 @@ export class PartieScene extends Phaser.Scene {
   }
 
   /**
-   * La vidéo de victoire (DW.4), plein écran, juste après le rond de la transition : son fond
-   * manga est déjà à la couleur de la bande, il prend la suite sans cassure. Toucher la passe.
-   * Si elle ne démarre pas vite (pas encore téléchargée, navigateur), on passe à l'écran de fin.
+   * La vidéo de victoire (DW.4) : plus de plein écran (demande de Clément). Elle joue dans une
+   * case de manga penchée, au milieu de la cour juste assombrie, comme les pouvoirs (DU.9), puis
+   * l'écran de fin. Toucher la passe. Si elle ne démarre pas vite (pas encore téléchargée,
+   * navigateur), on passe à l'écran de fin.
    */
   private videoVictoire(url: string, suite: () => void): void {
-    const couleur = equipeDe(this.etat.fin?.gagnant ?? 'rouge').couleur;
     const fond = this.add
-      .rectangle(GAUCHE, HAUT, DROITE - GAUCHE, BAS - HAUT, couleur, 1)
+      .rectangle(GAUCHE, HAUT, DROITE - GAUCHE, BAS - HAUT, 0x000000, 0.35)
       .setOrigin(0, 0)
       .setInteractive();
-    const video = this.add.video(LARGEUR / 2, HAUTEUR / 2).setAlpha(0);
-    const tout = this.add.container(0, 0, [fond, video]).setDepth(890);
+    // La vidéo est filmée en 9:16 : la case garde toute l'image (le Grand en entier).
+    const CASE_L = 400;
+    const CASE_H = (CASE_L * 16) / 9;
+    const video = this.add.video(0, 0);
+    const laCase = this.add
+      .container(LARGEUR / 2, HAUTEUR / 2, [
+        ombreCaseManga(this, CASE_L, CASE_H),
+        video,
+        cadreMangaRect(this, CASE_L, CASE_H),
+      ])
+      .setAngle(-3);
+    const tout = this.add.container(0, 0, [fond, laCase]).setDepth(890).setAlpha(0);
     let fini = false;
     let demarree = false;
     let couperBande = (): void => undefined;
@@ -5863,8 +5886,16 @@ export class PartieScene extends Phaser.Scene {
       demarree = true;
       const w = video.width || LARGEUR;
       const h = video.height || HAUTEUR;
-      video.setScale(Math.max((DROITE - GAUCHE) / w, (BAS - HAUT) / h));
-      this.tweens.add({ targets: video, alpha: 1, duration: 160 });
+      video.setScale(Math.max(CASE_L / w, CASE_H / h));
+      // La case arrive d'un coup, en se penchant, comme une case de manga.
+      this.tweens.add({ targets: tout, alpha: 1, duration: 160 });
+      this.tweens.add({
+        targets: laCase,
+        scale: { from: 1.35, to: 1 },
+        angle: { from: 6, to: -3 },
+        duration: 320,
+        ease: 'Back.easeOut',
+      });
       if (bandeAPart) couperBande = jouerBandeSon(url);
       attendre(Math.max(1, video.getDuration() || 4) * 1000 + 1500, finir);
     });

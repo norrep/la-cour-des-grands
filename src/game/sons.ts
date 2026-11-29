@@ -18,6 +18,8 @@ export type SonId =
   | 'grandsFreres'
   | 'sonnerie'
   | 'victoire'
+  /** On a perdu (contre l'ordinateur ou en ligne). */
+  | 'defaite'
   | 'sifflet'
   | 'pendule'
   | 'passe'
@@ -152,6 +154,16 @@ const BRUITAGES: Record<
     ],
     onde: 'triangle',
     volume: 0.2,
+  },
+  defaite: {
+    notes: [
+      [392, 0.18],
+      [370, 0.18],
+      [349, 0.18],
+      [330, 0.4],
+    ],
+    onde: 'triangle',
+    volume: 0.18,
   },
   sifflet: {
     notes: [

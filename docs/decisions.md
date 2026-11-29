@@ -576,6 +576,7 @@ Trois maquettes (carrousel, billets empilés, plein écran) ; Clément choisit l
   par Clément. Parmi trois styles (tampon, ruban, lettres seules), il choisit le tampon : le même
   autocollant jaune que le « À toi ! » (DL.7), liseré intérieur à la couleur de la bande, un peu
   plus grand qu'avant.
+- **DW.6 — Plus de plein écran à la fin** (Clément : « Ne pas mettre les vidéos de victoire ou de défaite en plein écran ») : la vidéo de victoire joue dans une case de manga penchée (400 px de large, en 9:16 pour garder le Grand en entier) au milieu de la cour assombrie, comme les pouvoirs (DU.9). La transition s'arrête alors après le tampon, sans le rond de couleur qui recouvrait la cour. Contre l'ordinateur ou en ligne, le perdant ne voit plus la vidéo de fête de l'autre bande et entend un son de défaite (bruitage provisoire en attendant le choix de Clément) ; l'animation de défaite est à choisir.
 
 ## Aliens « grosse tête » (28/11)
 
