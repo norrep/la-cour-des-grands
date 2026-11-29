@@ -160,7 +160,13 @@ const VIDEOS_GOUTERS = (
     ['bonbon', 0xdaccb5, 0xdfd3c0],
     ['sucette', 0xe6d7c0, 0xeadcc9],
   ] as const
-).map(([nom, haut, bas]) => ({ url: `videos/cartoon/gouter-${nom}.mp4`, haut, bas }));
+).map(([nom, haut, bas]) => ({
+  // Image en haut, masque de la gourmandise en bas : elle peut sortir de sa case (DU.11).
+  url: `videos/cartoon/gouter-${nom}-detoure.mp4`,
+  haut,
+  bas,
+  detouree: true,
+}));
 
 /** Tenues qui ont leur vidéo de victoire (DW.4) et de défaite (DW.7) : toutes. */
 const TENUES_VICTOIRE: readonly TenueId[] = [
