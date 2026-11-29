@@ -381,6 +381,8 @@ export class PartieScene extends Phaser.Scene {
 
   /** Partie en ligne : les coups de l'ami arrivent du serveur, le temps du tour s'écoule. */
   private brancherEnLigne(ctrl: ControleurEnLigne): void {
+    // L'ordi remplaçait-il déjà l'ami à la dernière vue montrée ? (`ctrl.vue` est déjà la nouvelle.)
+    let ordiAvant = ctrl.adversaireRemplace;
     ctrl.surChangement = (appliquer, animer) => {
       if (animer) {
         this.departToboggan = null;
@@ -390,6 +392,11 @@ export class PartieScene extends Phaser.Scene {
         this.rafraichir(true);
       }
       if (ctrl.phase === 'fin') ecrirePartieEnCours(null);
+      // Chacun son tour : l'ami n'est pas revenu à temps, l'ordi prend sa place (DM.3).
+      if (!ordiAvant && ctrl.adversaireRemplace) {
+        this.bulleEnLigne(TEXTES.enLigne.ordiArrive(ctrl.vue.adversaire), 4200);
+      }
+      ordiAvant = ctrl.adversaireRemplace;
     };
     ctrl.surErreur = (code) => this.bulleErreur(code);
     const arreter = ctrl.serveur.suivre(ctrl.vue.id, (v) => ctrl.recevoir(v));
@@ -408,21 +415,46 @@ export class PartieScene extends Phaser.Scene {
     const echeance = ctrl.vue.echeance;
     if (ctrl.phase !== 'jeu' || echeance === null) return;
     const restant = Math.max(0, Math.ceil((echeance - Date.now()) / 1000));
+    const correspondance = ctrl.correspondance;
     if (this.texteTemps?.active) {
       this.texteTemps.setText(TEXTES.enLigne.temps(restant));
-      this.texteTemps.setColor(restant <= 15 ? COULEURS.texteRouge : COULEURS.texteSombre);
+      this.texteTemps.setColor(
+        restant <= (correspondance ? 3600 : 15) ? COULEURS.texteRouge : COULEURS.texteSombre,
+      );
     }
     // Le temps du tour est écoulé : on demande au serveur de clore la partie (il vérifie l'heure).
     // Les deux téléphones le font, pour que celui qui a laissé filer son temps le voie aussi.
-    if (restant === 0 && Date.now() - this.reclameLe > 5000) {
+    // Chacun son tour, seul celui qui attend le demande : l'ordi vient jouer pour l'absent.
+    const reclamer = correspondance ? ctrl.tourAdverse && ctrl.vue.ordi == null : true;
+    if (reclamer && restant === 0 && Date.now() - this.reclameLe > 5000) {
       this.reclameLe = Date.now();
       ctrl.reclamer().catch(() => undefined);
     }
   }
 
+  /** Quitter une partie « chacun son tour » pour la liste de ses parties (elle continue). */
+  private boutonMesParties(y: number, largeur = 260): void {
+    this.ajouter(
+      creerBouton(
+        this,
+        LARGEUR / 2,
+        y,
+        `‹ ${TEXTES.enLigne.plusTard}`,
+        () => {
+          const enLigne: EtapeEnLigne = { etape: 'parties' };
+          this.scene.start('enLigne', { ...this.donnees, enLigne });
+        },
+        { largeur, hauteur: largeur < 260 ? 64 : 60, taille: 22, couleur: 0xd7f0c0 },
+      ),
+    );
+  }
+
   /** Un message bref en haut de l'écran (coup refusé, réseau coupé). */
   private bulleErreur(code: string): void {
-    const message = TEXTES.enLigne.erreurs[code] ?? TEXTES.enLigne.erreurs.autre ?? '';
+    this.bulleEnLigne(TEXTES.enLigne.erreurs[code] ?? TEXTES.enLigne.erreurs.autre ?? '');
+  }
+
+  private bulleEnLigne(message: string, duree = 2600): void {
     const t = this.add
       .text(LARGEUR / 2, 170, message, {
         fontFamily: POLICE,
@@ -435,8 +467,8 @@ export class PartieScene extends Phaser.Scene {
         wordWrap: { width: 560 },
       })
       .setOrigin(0.5)
-      .setDepth(50);
-    this.time.delayedCall(2600, () => t.destroy());
+      .setDepth(1100);
+    this.time.delayedCall(duree, () => t.destroy());
   }
 
   /** Redessine tout l'écran à partir de l'état. La fiche ouverte est fermée, sauf demande. */
@@ -482,9 +514,15 @@ export class PartieScene extends Phaser.Scene {
       // y toucher ; un bandeau et un cadre à la couleur d'en face disent que c'est son tour (DL.7).
       this.dessinerRang(this.bandeVue, false, true);
       const attente = this.enLigne
-        ? TEXTES.enLigne.tourAdverse(this.enLigne.vue.adversaire)
+        ? this.enLigne.remplace
+          ? TEXTES.enLigne.ordiToi
+          : this.enLigne.adversaireRemplace
+            ? TEXTES.enLigne.ordiPour(this.enLigne.vue.adversaire)
+            : TEXTES.enLigne.tourAdverse(this.enLigne.vue.adversaire)
         : TEXTES.hud.ordiReflechit;
       this.bandeauTour(attente, this.bandeActive, true);
+      // Chacun son tour : pas besoin d'attendre devant l'écran (DM.4).
+      if (this.enLigne?.correspondance) this.boutonMesParties(RANG.y + 62);
       this.planifierOrdi();
     } else if (this.ctrl.phase === 'jeu' && this.enLigne?.envoi) {
       // Le coup est parti au serveur : on attend son résultat pour le montrer.
@@ -2077,9 +2115,13 @@ export class PartieScene extends Phaser.Scene {
     if (this.ctrl.phase !== 'fin') {
       const b = this.bandeActive;
       const qui = this.enLigne
-        ? b === this.enLigne.bande
-          ? TEXTES.enLigne.aToi
-          : TEXTES.enLigne.auTourAmi(this.enLigne.vue.adversaire)
+        ? this.enLigne.remplace
+          ? TEXTES.enLigne.ordiToi
+          : b === this.enLigne.bande
+            ? TEXTES.enLigne.aToi
+            : this.enLigne.adversaireRemplace
+              ? TEXTES.enLigne.auTourOrdi(this.enLigne.vue.adversaire)
+              : TEXTES.enLigne.auTourAmi(this.enLigne.vue.adversaire)
         : this.ordi
           ? b === this.ordi.humain
             ? TEXTES.hud.tonTour
@@ -3650,10 +3692,14 @@ export class PartieScene extends Phaser.Scene {
     panneau(fondAide, 14, 24, LARGEUR - 28, Math.min(HAUTEUR - 40, y + 90), { rayon: 28 });
     const yBouton = Math.min(HAUTEUR - 50, y + 46);
     const enLigne = this.enLigne && this.ctrl.phase === 'jeu' ? this.enLigne : null;
+    // Chacun son tour : trois boutons côte à côte (Fermer, Mes parties, Abandonner).
+    const trois = enLigne?.correspondance === true;
+    const ecart = trois ? 216 : 150;
+    const largeurB = trois ? 200 : 260;
     this.ajouter(
       creerBouton(
         this,
-        enLigne ? LARGEUR / 2 - 150 : LARGEUR / 2,
+        enLigne ? LARGEUR / 2 - ecart : LARGEUR / 2,
         yBouton,
         A.fermer,
         () => {
@@ -3661,15 +3707,17 @@ export class PartieScene extends Phaser.Scene {
           this.abandonDemande = false;
           this.rafraichir();
         },
-        { largeur: enLigne ? 260 : 300, hauteur: 64, couleur: COULEURS.jaune },
+        { largeur: enLigne ? largeurB : 300, hauteur: 64, couleur: COULEURS.jaune },
       ),
     );
+    // Chacun son tour : quitter la partie sans l'abandonner, elle attend dans « Mes parties ».
+    if (trois) this.boutonMesParties(yBouton, 200);
     // En ligne : abandonner la partie (l'ami gagne). Il faut toucher deux fois.
     if (enLigne) {
       this.ajouter(
         creerBouton(
           this,
-          LARGEUR / 2 + 150,
+          LARGEUR / 2 + ecart,
           yBouton,
           this.abandonDemande ? TEXTES.enLigne.abandonnerSur : TEXTES.enLigne.abandonner,
           () => {
@@ -3683,7 +3731,7 @@ export class PartieScene extends Phaser.Scene {
             enLigne.abandonner().catch(() => this.bulleErreur('reseau'));
             this.rafraichir();
           },
-          { largeur: 260, hauteur: 64, taille: 22, couleur: COULEURS.rouge },
+          { largeur: largeurB, hauteur: 64, taille: trois ? 18 : 22, couleur: COULEURS.rouge },
         ),
       );
     }
@@ -5450,7 +5498,8 @@ export class PartieScene extends Phaser.Scene {
     } catch {
       ami = undefined;
     }
-    const enLigne: EtapeEnLigne = ami ? { etape: 'hote', ami } : { etape: 'menu' };
+    const mode = this.enLigne?.vue.reglages.mode ?? 'direct';
+    const enLigne: EtapeEnLigne = ami ? { etape: 'hote', ami, mode } : { etape: 'menu' };
     this.scene.start(ami ? 'choix' : 'enLigne', { ...this.donnees, enLigne });
   }
 

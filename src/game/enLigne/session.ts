@@ -1,4 +1,4 @@
-import { SalleMemoire, type ServeurParties } from '../../reseau/index';
+import { nombreATonTour, SalleMemoire, type ServeurParties } from '../../reseau/index';
 import { enLigneDisponible } from './config';
 
 /**
@@ -69,4 +69,28 @@ export function lienInvitation(code: string): string {
 /** Le code d'invitation de l'adresse, si le jeu a été ouvert par un lien d'ami. */
 export function codeDeLAdresse(): string | null {
   return new URLSearchParams(location.search).get('code');
+}
+
+/** Ce téléphone a déjà un compte en ligne (une session Supabase gardée). */
+function dejaConnecte(): boolean {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const cle = localStorage.key(i);
+      if (cle?.startsWith('sb-') && cle.endsWith('-auth-token')) return true;
+    }
+  } catch {
+    // Pas de stockage : pas de compte gardé.
+  }
+  return false;
+}
+
+/**
+ * Le repère de l'accueil (DM.5) : le nombre de parties où c'est à ce joueur de jouer, plus les
+ * invitations qui l'attendent. Sans compte sur ce téléphone, on ne se connecte pas pour si peu.
+ */
+export async function partiesATonTour(): Promise<number> {
+  if (!jeuEnLigneDisponible() || (!serveurMemoire() && !dejaConnecte())) return 0;
+  const s = await serveurParties();
+  const [vues, invitations] = await Promise.all([s.mesParties(), s.invitations().catch(() => [])]);
+  return nombreATonTour(vues, Date.now()) + invitations.length;
 }

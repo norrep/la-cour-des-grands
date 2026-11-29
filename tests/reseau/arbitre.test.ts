@@ -242,7 +242,8 @@ describe('Partie en ligne : temps, abandon, reprise', () => {
     const reprises = await s.client('bob').mesParties();
     expect(reprises.map((x) => x.id)).toEqual([v.id]);
     await hote.envoyer(v.id, { type: 'abandonner' });
-    expect(await s.client('bob').mesParties()).toEqual([]);
+    // Finie, elle reste quelques jours dans « Mes parties » pour voir le résultat (DM.4).
+    expect((await s.client('bob').mesParties()).map((x) => x.statut)).toEqual(['finie']);
   });
 });
 
