@@ -22,9 +22,10 @@ describe('Vidéos de pouvoir en style du jeu (DV.8)', () => {
       }
   });
 
-  it('les quatre goûters ont leur vidéo', () => {
+  it('les quatre goûters ont leur vidéo détourée et sa bande son (DU.11)', () => {
     for (const g of ['chocolat', 'biscuits', 'bonbon', 'sucette'])
-      expect(existsSync(`public/videos/cartoon/gouter-${g}.mp4`), g).toBe(true);
+      for (const ext of ['mp4', 'm4a'])
+        expect(existsSync(`public/videos/cartoon/gouter-${g}-detoure.${ext}`), g).toBe(true);
   });
 
   it('chaque vidéo a sa bande son à côté (DV.9)', () => {

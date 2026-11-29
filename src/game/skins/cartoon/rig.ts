@@ -81,7 +81,7 @@ export const RIGS: Record<string, Rig> = {
       brasG: { cadre: [198, 0, 123, 64], pivot: [101.0, 30.2], pos: [-95.5, -251.7] },
       brasD: { cadre: [337, 0, 122, 64], pivot: [21.7, 30.4], pos: [92.6, -253.4] },
       tronc: { cadre: [475, 0, 256, 201], pivot: [128.4, 200.6], pos: [-3.5, -106.4] },
-      tete: { cadre: [747, 0, 317, 297], pivot: [159.3, 296.8], pos: [-3.5, -284.0] },
+      tete: { cadre: [747, 0, 317, 334], pivot: [159.3, 296.8], pos: [-3.5, -284.0] },
     },
   },
   'bleu-populaire': {
@@ -185,7 +185,7 @@ export const RIGS: Record<string, Rig> = {
       brasG: { cadre: [199, 0, 123, 64], pivot: [101.4, 30.3], pos: [-95.7, -251.6] },
       brasD: { cadre: [338, 0, 123, 64], pivot: [21.7, 30.4], pos: [92.8, -253.4] },
       tronc: { cadre: [477, 0, 256, 201], pivot: [128.6, 200.7], pos: [-3.5, -106.4] },
-      tete: { cadre: [749, 0, 317, 297], pivot: [159.5, 296.8], pos: [-3.5, -284.0] },
+      tete: { cadre: [749, 0, 317, 334], pivot: [159.5, 296.8], pos: [-3.5, -284.0] },
     },
   },
   'rouge-populaire': {
@@ -224,7 +224,7 @@ export const RIGS: Record<string, Rig> = {
       brasG: { cadre: [337, 0, 193, 82], pivot: [188.5, 43.0], pos: [-106.5, -498.0] },
       brasD: { cadre: [546, 0, 191, 82], pivot: [4.5, 43.0], pos: [107.5, -498.0] },
       tronc: { cadre: [753, 0, 223, 319], pivot: [111.0, 310.0], pos: [0.0, -232.0] },
-      tete: { cadre: [992, 0, 237, 210], pivot: [119.0, 206.0], pos: [0.0, -542.0] },
+      tete: { cadre: [992, 0, 237, 240], pivot: [119.0, 206.0], pos: [0.0, -542.0] },
     },
   },
   'bleu-bagarreur': {
@@ -237,7 +237,7 @@ export const RIGS: Record<string, Rig> = {
       brasG: { cadre: [337, 0, 193, 82], pivot: [188.5, 43.0], pos: [-106.5, -498.0] },
       brasD: { cadre: [546, 0, 191, 82], pivot: [4.5, 43.0], pos: [107.5, -498.0] },
       tronc: { cadre: [753, 0, 223, 319], pivot: [111.0, 310.0], pos: [0.0, -232.0] },
-      tete: { cadre: [992, 0, 237, 210], pivot: [119.0, 206.0], pos: [0.0, -542.0] },
+      tete: { cadre: [992, 0, 237, 240], pivot: [119.0, 206.0], pos: [0.0, -542.0] },
     },
   },
 };

@@ -31,6 +31,7 @@ import {
 } from '../../engine/index';
 import { apercu } from '../apercu';
 import { cadreMangaRect, ombreCaseManga } from '../ui/fondManga';
+import { calqueGourmandise, DEBORD_GOURMANDISE } from '../ui/gourmandiseDetouree';
 import { ecranFin } from '../ui/ecranFin';
 import { jouerTransitionFin } from '../ui/transitionFin';
 import { DUREE_CONSEQUENCE, dureeAnimations, planAnimations, rondeParcourue } from '../sequence';
@@ -5174,7 +5175,11 @@ export class PartieScene extends Phaser.Scene {
     const lieu = creme && cin.region ? this.positionGouter(cin.region) : this.lieuPouvoir;
     // Le goûter garde la place de « Miam ! » sous sa case, au-dessus de la main.
     const sousCase = creme ? 150 : 0;
-    const place = this.placeCasePouvoir(CASE_L, CASE_H + sousCase, lieu);
+    // Goûter détouré (DU.11) : la vidéo est plus grande que la case, la gourmandise peut en sortir.
+    const detouree = creme?.detouree === true;
+    const coteVideo = detouree ? CASE_L / (1 - 2 * DEBORD_GOURMANDISE) : CASE_L;
+    const debord = (coteVideo - CASE_L) / 2;
+    const place = this.placeCasePouvoir(CASE_L + 2 * debord, CASE_H + 2 * debord + sousCase, lieu);
     const placeCase = { ...place, y: place.y - sousCase / 2 };
     this.lieuPouvoir = null;
     const laCase = this.add
@@ -5279,13 +5284,27 @@ export class PartieScene extends Phaser.Scene {
       // La vidéo couvre tout l'écran, quelle que soit sa forme, sans être déformée.
       const w = video.width || LARGEUR;
       const h = video.height || HAUTEUR;
-      // La vidéo remplit la case en largeur ; on n'en garde que le haut (tête et buste). Le
-      // goûter, carré dans une case carrée, est montré entier.
-      const echelle = CASE_L / w;
-      const hVisible = Math.min(h, CASE_H / echelle);
-      const haut = Math.min(h - hVisible, h * 0.04);
-      video.setScale(echelle).setCrop(0, haut, w, hVisible);
-      video.setPosition(0, -(haut + hVisible / 2 - h / 2) * echelle);
+      if (detouree) {
+        // En haut l'image, en bas le masque : la case montre le milieu de l'image, et la
+        // gourmandise détourée est redessinée par-dessus le cadre, libre d'en sortir.
+        const cote = h / 2;
+        const echelle = coteVideo / w;
+        const marge = w * DEBORD_GOURMANDISE;
+        video
+          .setScale(echelle)
+          .setCrop(marge, cote * DEBORD_GOURMANDISE, w - 2 * marge, cote - 2 * marge);
+        video.setPosition(0, (cote / 2) * echelle);
+        const calque = calqueGourmandise(this, video, coteVideo);
+        if (calque) laCase.add(calque);
+      } else {
+        // La vidéo remplit la case en largeur ; on n'en garde que le haut (tête et buste). Le
+        // goûter, carré dans une case carrée, est montré entier.
+        const echelle = CASE_L / w;
+        const hVisible = Math.min(h, CASE_H / echelle);
+        const haut = Math.min(h - hVisible, h * 0.04);
+        video.setScale(echelle).setCrop(0, haut, w, hVisible);
+        video.setPosition(0, -(haut + hVisible / 2 - h / 2) * echelle);
+      }
       // La case arrive d'un coup, en se penchant, comme une case de manga.
       this.tweenCinematique({
         targets: laCase,

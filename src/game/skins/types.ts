@@ -113,9 +113,12 @@ export interface Skin {
    * Courte vidéo carrée du goûter n° `index` (ordre des régions de la cour : chocolat, biscuits,
    * bonbon, sucette), filmée sur fond crème. Facultatif : sans vidéo, le panneau habituel.
    * `haut` et `bas` : la couleur du fond de la vidéo en haut et en bas, pour la prolonger
-   * jusqu'aux bords de l'écran sans cassure.
+   * jusqu'aux bords de l'écran sans cassure. `detouree` : la vidéo est deux fois plus haute que
+   * large, l'image en haut et le masque de la gourmandise en bas (DU.11).
    */
-  videoGouter?(index: number): { url: string; haut: number; bas: number } | undefined;
+  videoGouter?(
+    index: number,
+  ): { url: string; haut: number; bas: number; detouree?: boolean } | undefined;
   /**
    * Courte vidéo de victoire (DW.4) : le Grand de la bande plante son drapeau sur la cabane
    * prise, ou se goinfre de goûters. Jouée en case de BD sur la cour, fond manga déjà à la
