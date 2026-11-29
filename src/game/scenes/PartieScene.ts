@@ -22,6 +22,7 @@ import {
   type Action,
   type Option,
   type RoleId,
+  type RaisonFin,
   ABSENTS_A_L_APPEL,
   EXEMPLAIRES_PAR_ROLE,
   RANG_DEPART_PREMIER,
@@ -4265,7 +4266,10 @@ export class PartieScene extends Phaser.Scene {
         this.tourbillon(ev.anneau);
         break;
       case 'fin':
-        this.victoire(ev.raison === 'cabane');
+        this.victoire(
+          ev.raison === 'cabane',
+          this.videoDeVictoire(ev.gagnant, ev.raison) !== undefined,
+        );
         break;
       default:
         break;
@@ -4821,8 +4825,18 @@ export class PartieScene extends Phaser.Scene {
     }
   }
 
-  private victoire(parCabane: boolean): void {
-    jouerSon('victoire');
+  /**
+   * La vidéo de victoire qui suivra la transition, s'il y en a une. Elle a sa propre bande son :
+   * la fanfare de victoire ne joue alors pas en plus (sinon on entend la victoire deux fois).
+   */
+  private videoDeVictoire(gagnant: Bande, raison: RaisonFin): string | undefined {
+    if (!this.animations || this.tuto !== null || raison === 'sonnerie') return undefined;
+    return skinActif().videoVictoire?.(gagnant, raison);
+  }
+
+  private victoire(parCabane: boolean, videoAVenir = false): void {
+    // Le tutoriel joue la fanfare sur son propre écran de fin de leçon.
+    if (!videoAVenir && this.tuto === null) jouerSon('victoire');
     if (!this.animations) return;
     if (parCabane) this.secousse(0.02, 400);
     const couleurs = [COULEURS.rouge, COULEURS.bleu, COULEURS.allume, COULEURS.craie, 0x8fbf6a];
@@ -5361,9 +5375,8 @@ export class PartieScene extends Phaser.Scene {
           cri: TEXTES.fin.cri[raison],
         },
         () => {
-          const url =
-            raison === 'sonnerie' ? undefined : skinActif().videoVictoire?.(fin.gagnant, raison);
-          if (url && this.tuto === null) this.videoVictoire(url, () => this.rafraichir());
+          const url = this.videoDeVictoire(fin.gagnant, raison);
+          if (url) this.videoVictoire(url, () => this.rafraichir());
           else this.rafraichir();
         },
       );
@@ -5826,6 +5839,8 @@ export class PartieScene extends Phaser.Scene {
     const finir = (): void => {
       if (fini) return;
       fini = true;
+      // La vidéo n'a pas pu démarrer : la fanfare, gardée pour elle, joue à sa place.
+      if (!demarree) jouerSon('victoire');
       couperBande();
       video.stop();
       suite();
