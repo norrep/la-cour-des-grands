@@ -184,10 +184,13 @@ export const SKIN_CARTOON: Skin = {
   texturesEquipe,
   videoPouvoir: (bande, role) => VIDEOS[equipeDe(bande).id]?.[role],
   videoGouter: (index) => (index >= 0 ? VIDEOS_GOUTERS[index % VIDEOS_GOUTERS.length] : undefined),
-  videoVictoire: (bande, raison) => {
+  videoVictoire: (bande, raison, carte) => {
     const t = equipeDe(bande).id;
     if (!TENUES_VICTOIRE.includes(t)) return undefined;
-    return `videos/cartoon/victoire-${t}-${raison === 'cabane' ? 'cabane' : 'gouters'}.mp4`;
+    if (raison !== 'cabane') return `videos/cartoon/victoire-${t}-gouters.mp4`;
+    // La cabane prise est celle de la carte (DW.8) : la cour garde sa niche en bois.
+    const lieu = carte === 'piscine' ? '-piscine' : carte === 'camp-scout' ? '-camp' : '';
+    return `videos/cartoon/victoire-${t}-cabane${lieu}.mp4`;
   },
   videoDefaite: (bande) => {
     const t = equipeDe(bande).id;
