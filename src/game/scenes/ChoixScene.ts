@@ -544,6 +544,7 @@ export class ChoixScene extends Phaser.Scene {
         enLigne: {
           etape: 'ouvrir',
           ...(enLigne.etape === 'hote' && enLigne.ami ? { ami: enLigne.ami } : {}),
+          ...(enLigne.etape === 'hote' && enLigne.mode ? { mode: enLigne.mode } : {}),
         },
       });
       return;

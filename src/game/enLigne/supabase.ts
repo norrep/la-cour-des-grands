@@ -2,6 +2,7 @@ import type { EquipeId } from '../../data/equipes';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   DUREE_INVITATION,
+  DUREE_PARTIES_FINIES,
   normaliserCode,
   Refus,
   type Ami,
@@ -234,13 +235,38 @@ export class ServeurSupabase implements ServeurParties {
 
   async mesParties(): Promise<VueJoueur[]> {
     const id = await this.compte();
+    const depuis = new Date(Date.now() - DUREE_PARTIES_FINIES).toISOString();
     const { data, error } = await this.base
       .from('vues')
       .select('vue')
       .eq('joueur', id)
-      .neq('statut', 'finie')
-      .order('maj_le', { ascending: false });
+      .or(`statut.neq.finie,maj_le.gte.${depuis}`)
+      .order('maj_le', { ascending: false })
+      .limit(60);
     if (error) throw error;
     return (data ?? []).map((l) => l.vue as VueJoueur);
+  }
+
+  suivreMesParties(rappel: () => void): () => void {
+    let canal: ReturnType<SupabaseClient['channel']> | null = null;
+    let arrete = false;
+    void this.compte().then(
+      (id) => {
+        if (arrete) return;
+        canal = this.base
+          .channel(`mes-parties-${id}`)
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'vues', filter: `joueur=eq.${id}` },
+            () => rappel(),
+          )
+          .subscribe();
+      },
+      () => undefined,
+    );
+    return () => {
+      arrete = true;
+      if (canal) void this.base.removeChannel(canal);
+    };
   }
 }

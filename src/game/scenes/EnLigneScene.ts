@@ -1,13 +1,17 @@
 import Phaser from 'phaser';
 import { TEXTES } from '../../data/textes';
 import { tenuesPour } from '../../data/equipes';
-import type { CarteId } from '../../data/cartes';
+import { CARTES, estCarte, type CarteId } from '../../data/cartes';
 import {
+  etatMaPartie,
+  nombreATonTour,
   normaliserCode,
   PSEUDO_MAX,
   Refus,
+  trierMesParties,
   type Ami,
   type Invitation,
+  type ModeEnLigne,
   type ServeurParties,
   type VueJoueur,
 } from '../../reseau/index';
@@ -33,7 +37,7 @@ export class EnLigneScene extends Phaser.Scene {
   private ecran: Phaser.GameObjects.Container | null = null;
   private champ: HTMLInputElement | null = null;
   private arreterSuivi: (() => void) | null = null;
-  /** Le menu écoute les invitations qui arrivent. */
+  /** Le menu écoute les invitations qui arrivent ; « Mes parties », les coups des amis. */
   private arreterInvitations: (() => void) | null = null;
   private lance = false;
 
@@ -55,7 +59,13 @@ export class EnLigneScene extends Phaser.Scene {
     const etape = this.donnees.enLigne ?? { etape: 'menu' };
     switch (etape.etape) {
       case 'ouvrir':
-        void this.ouvrir(etape.ami);
+        void this.ouvrir(etape.ami, etape.mode);
+        break;
+      case 'mode':
+        this.montrerMode(etape.ami);
+        break;
+      case 'parties':
+        void this.montrerParties();
         break;
       case 'amis':
         void this.montrerAmis();
@@ -253,43 +263,46 @@ export class EnLigneScene extends Phaser.Scene {
           return;
         }
         const [parties, invitations] = await Promise.all([
-          this.partiesEnCours(serveur),
+          this.chargerParties(serveur),
           serveur.invitations().catch(() => [] as Invitation[]),
         ]);
-        this.dessinerMenu(message, profil.pseudo, parties[0] ?? null, invitations[0] ?? null);
+        this.dessinerMenu(message, profil.pseudo, parties, invitations[0] ?? null);
         // Une invitation qui arrive pendant qu'on regarde le menu : on le redessine.
         const ecran = this.ecran;
         this.arreterInvitations = serveur.suivreInvitations(() => {
           if (this.ecran === ecran) this.montrerMenu(message);
         });
       } catch (err) {
-        this.dessinerMenu(message ?? this.message(err), null, null, null);
+        this.dessinerMenu(message ?? this.message(err), null, [], null);
       }
     })();
   }
 
   /**
-   * Les parties pas finies de ce joueur. Celles dont le temps du tour est écoulé sont closes au
-   * passage (le serveur vérifie l'heure), même si les deux téléphones étaient fermés.
+   * Toutes les parties de ce joueur, rangées (voir `trierMesParties`). Celles dont le temps du tour
+   * est écoulé sont réglées au passage, même si les deux téléphones étaient fermés : en direct, la
+   * partie est close ; chacun son tour, l'ordi prend la place de l'ami qui n'est pas revenu (le
+   * serveur vérifie l'heure).
    */
-  private async partiesEnCours(serveur: ServeurParties): Promise<VueJoueur[]> {
+  private async chargerParties(serveur: ServeurParties): Promise<VueJoueur[]> {
     const parties = await serveur.mesParties().catch(() => [] as VueJoueur[]);
-    const restantes: VueJoueur[] = [];
-    for (const p of parties) {
-      if (p.statut !== 'en_cours') continue;
-      if (p.echeance !== null && p.echeance < Date.now()) {
-        const v = await serveur.envoyer(p.id, { type: 'reclamer' }).catch(() => p);
-        if (v.statut === 'finie') continue;
-      }
-      restantes.push(p);
-    }
-    return restantes;
+    const maintenant = Date.now();
+    const reglees = await Promise.all(
+      parties.map(async (p) => {
+        if (p.statut !== 'en_cours' || p.echeance === null || p.echeance >= maintenant) return p;
+        const correspondance = p.reglages.mode === 'correspondance';
+        // Chacun son tour : seul l'adversaire du retardataire fait venir l'ordi.
+        if (correspondance && (p.ordi || p.etat?.courant === p.bande)) return p;
+        return serveur.envoyer(p.id, { type: 'reclamer' }).catch(() => p);
+      }),
+    );
+    return trierMesParties(reglees, maintenant);
   }
 
   private dessinerMenu(
     message: string | undefined,
     pseudo: string | null,
-    enCours: VueJoueur | null,
+    parties: VueJoueur[],
     invitation: Invitation | null,
   ): void {
     const c = this.vider();
@@ -300,18 +313,19 @@ export class EnLigneScene extends Phaser.Scene {
     const boutons: [string, () => void, number][] = [
       [
         TEXTES.enLigne.inviter,
-        () => allerA(this, 'choix', { ...this.donnees, enLigne: { etape: 'hote' } }),
+        () => this.montrerMode(),
         invitation ? COULEURS.papier : COULEURS.jaune,
       ],
       [TEXTES.enLigne.jaiUnCode, () => this.montrerSaisie(), 0xc9d3ff],
     ];
     if (pseudo) boutons.push([TEXTES.enLigne.mesAmis, () => void this.montrerAmis(), 0xffc9e0]);
-    // Une partie en cours sur ce compte : on propose de la reprendre (après une coupure).
-    if (enCours) {
+    // Des parties sur ce compte : « Mes parties », avec celles où c'est à lui (DM.4).
+    if (parties.length > 0) {
+      const aToi = nombreATonTour(parties, Date.now());
       boutons.unshift([
-        TEXTES.enLigne.reprendre,
-        () => void this.reprendre(enCours.id),
-        COULEURS.ilot,
+        TEXTES.enLigne.mesPartiesBouton(aToi),
+        () => void this.montrerParties(),
+        aToi > 0 ? COULEURS.ilot : 0xd7f0c0,
       ]);
     }
     const PAS = 118;
@@ -358,6 +372,185 @@ export class EnLigneScene extends Phaser.Scene {
       y += PAS;
     }
     this.bouton(c, 1150, TEXTES.enLigne.retour, () => this.allerAccueil());
+  }
+
+  /** Inviter : en direct, ou chacun son tour (DM.1). Puis la carte et la bande. */
+  private montrerMode(ami?: AmiInvite): void {
+    const c = this.vider();
+    this.titre(c, TEXTES.enLigne.modeTitre);
+    const choisir = (mode: ModeEnLigne): void => {
+      allerA(this, 'choix', {
+        ...this.donnees,
+        enLigne: { etape: 'hote', mode, ...(ami ? { ami } : {}) },
+      });
+    };
+    const choix: [string, string, ModeEnLigne, number, number][] = [
+      [
+        TEXTES.enLigne.modeTour,
+        TEXTES.enLigne.modeTourDetail,
+        'correspondance',
+        COULEURS.jaune,
+        400,
+      ],
+      [TEXTES.enLigne.modeDirect, TEXTES.enLigne.modeDirectDetail, 'direct', 0xc9d3ff, 740],
+    ];
+    for (const [titre, detail, mode, couleur, y] of choix) {
+      this.bouton(c, y, titre, () => choisir(mode), couleur);
+      this.texte(c, y + 120, detail, 24);
+    }
+    this.bouton(c, 1150, TEXTES.enLigne.retour, () =>
+      ami ? void this.montrerAmis() : this.montrerMenu(),
+    );
+  }
+
+  /**
+   * « Mes parties » (DM.4) : toutes ses parties, à qui c'est le tour, et le temps qu'il reste. Un
+   * toucher sur une partie l'ouvre. La liste se met à jour quand un ami joue.
+   */
+  private async montrerParties(page = 0): Promise<void> {
+    this.attente(TEXTES.enLigne.connexion);
+    let serveur: ServeurParties;
+    let parties: VueJoueur[];
+    try {
+      serveur = await serveurParties();
+      parties = await this.chargerParties(serveur);
+    } catch (err) {
+      this.montrerMenu(this.message(err));
+      return;
+    }
+    const c = this.vider();
+    this.titre(c, TEXTES.enLigne.mesParties);
+    if (parties.length === 0) this.texte(c, 520, TEXTES.enLigne.aucunePartie, 28);
+    const PAR_PAGE = 5;
+    const pages = Math.max(1, Math.ceil(parties.length / PAR_PAGE));
+    const p = Math.min(Math.max(0, page), pages - 1);
+    parties.slice(p * PAR_PAGE, (p + 1) * PAR_PAGE).forEach((vue, i) => {
+      this.lignePartie(c, 330 + i * 136, vue, i);
+    });
+    if (pages > 1) {
+      const yp = 330 + PAR_PAGE * 136 - 20;
+      this.texte(c, yp, `${p + 1} / ${pages}`, 24);
+      if (p > 0)
+        this.bouton(
+          c,
+          yp,
+          '‹',
+          () => void this.montrerParties(p - 1),
+          COULEURS.papier,
+          LARGEUR / 2 - 110,
+          76,
+        );
+      if (p < pages - 1)
+        this.bouton(
+          c,
+          yp,
+          '›',
+          () => void this.montrerParties(p + 1),
+          COULEURS.papier,
+          LARGEUR / 2 + 110,
+          76,
+        );
+    }
+    this.bouton(c, 1150, TEXTES.enLigne.retour, () => this.montrerMenu());
+    // Un ami joue, ou arrive : on redessine (une fois, après un court instant).
+    const ecran = this.ecran;
+    let prevu = false;
+    this.arreterInvitations = serveur.suivreMesParties(() => {
+      if (prevu) return;
+      prevu = true;
+      this.time.delayedCall(400, () => {
+        if (this.ecran === ecran) void this.montrerParties(p);
+      });
+    });
+  }
+
+  /** Une partie de la liste : contre qui, sur quelle carte, et ce qu'elle attend. */
+  private lignePartie(c: Phaser.GameObjects.Container, y: number, vue: VueJoueur, i: number): void {
+    const etat = etatMaPartie(vue);
+    const reste =
+      vue.echeance !== null && vue.echeance > Date.now()
+        ? TEXTES.enLigne.duree(Math.ceil((vue.echeance - Date.now()) / 1000))
+        : null;
+    const E = TEXTES.enLigne;
+    let ligne: string;
+    let fond: number;
+    switch (etat) {
+      case 'a_toi':
+        ligne = vue.ordi
+          ? E.ligneATonOrdi(vue.adversaire)
+          : reste || vue.echeance === null
+            ? E.ligneATon(reste)
+            : E.ligneEnRetard;
+        fond = COULEURS.jaune;
+        break;
+      case 'a_lui':
+        ligne = vue.ordi ? E.ligneOrdiPour(vue.adversaire) : E.ligneALui(vue.adversaire, reste);
+        fond = COULEURS.papier;
+        break;
+      case 'attente':
+        ligne = E.ligneAttente(vue.code);
+        fond = 0xc9d3ff;
+        break;
+      case 'remplace':
+        ligne = E.ligneRemplace;
+        fond = 0xe4ddd0;
+        break;
+      default:
+        ligne = !vue.issue
+          ? E.ligneAnnulee
+          : vue.issue.gagnant === vue.bande
+            ? E.ligneGagne
+            : E.lignePerdu;
+        fond = 0xe4ddd0;
+    }
+    const x0 = LARGEUR / 2 - 280;
+    const g = this.add.graphics();
+    forme(g, contourRect(x0, y - 56, 560, 112, 24, 21 + i, 2), {
+      remplissage: fond,
+      ombre: etat === 'a_toi' ? 7 : 5,
+      trait: etat === 'a_toi' ? 5 : 4,
+    });
+    const qui = this.add
+      .text(
+        x0 + 28,
+        y - 22,
+        vue.statut === 'attente' && !vue.adversaire ? E.attenteSans : E.contre(vue.adversaire),
+        {
+          fontFamily: POLICE,
+          fontSize: '28px',
+          color: COULEURS.texteSombre,
+          fontStyle: '700',
+        },
+      )
+      .setOrigin(0, 0.5);
+    if (qui.width > 330) qui.setScale(330 / qui.width);
+    const carte = vue.reglages.carte;
+    const ou = this.add
+      .text(x0 + 532, y - 22, estCarte(carte) ? CARTES[carte].nom : '', {
+        fontFamily: POLICE,
+        fontSize: '20px',
+        color: '#5b5346',
+        fontStyle: '600',
+      })
+      .setOrigin(1, 0.5);
+    const quoi = this.add
+      .text(x0 + 28, y + 24, ligne, {
+        fontFamily: POLICE,
+        fontSize: '22px',
+        color: COULEURS.texteSombre,
+        fontStyle: etat === 'a_toi' ? '700' : '600',
+      })
+      .setOrigin(0, 0.5);
+    if (quoi.width > 500) quoi.setScale(500 / quoi.width);
+    const zone = this.add
+      .zone(LARGEUR / 2, y, 560, 112)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerup', () => void this.reprendre(vue.id));
+    c.add([g, qui, ou, quoi, zone]);
+    if (etat === 'a_toi') {
+      // Elle attend ce joueur : elle respire doucement.
+      this.tweens.add({ targets: g, alpha: 0.82, duration: 800, yoyo: true, repeat: -1 });
+    }
   }
 
   /** Choisir son pseudo (la première fois, ou pour le changer). */
@@ -501,8 +694,7 @@ export class EnLigneScene extends Phaser.Scene {
         y,
         TEXTES.enLigne.inviterAmi,
         () => {
-          const invite: AmiInvite = { id: ami.id, pseudo: ami.pseudo };
-          allerA(this, 'choix', { ...this.donnees, enLigne: { etape: 'hote', ami: invite } });
+          this.montrerMode({ id: ami.id, pseudo: ami.pseudo });
         },
         COULEURS.jaune,
         LARGEUR / 2 + 170,
@@ -608,7 +800,7 @@ export class EnLigneScene extends Phaser.Scene {
   }
 
   /** L'hôte ouvre la partie avec la carte et la bande choisies, puis attend son ami. */
-  private async ouvrir(ami?: AmiInvite): Promise<void> {
+  private async ouvrir(ami?: AmiInvite, mode?: ModeEnLigne): Promise<void> {
     this.attente(TEXTES.enLigne.ouverture);
     let serveur: ServeurParties;
     let vue: VueJoueur;
@@ -619,6 +811,7 @@ export class EnLigneScene extends Phaser.Scene {
           carte: this.donnees.carte ?? 'cour-premier-jour',
           equipements: this.donnees.equipements,
           ...(this.donnees.equipes ? { equipes: this.donnees.equipes } : {}),
+          ...(mode ? { mode } : {}),
         },
         ami?.id,
       );
@@ -673,6 +866,11 @@ export class EnLigneScene extends Phaser.Scene {
       28,
     );
     this.tweens.add({ targets: attente, alpha: 0.45, duration: 700, yoyo: true, repeat: -1 });
+    // Chacun son tour : inutile de rester devant l'écran, la partie attend dans « Mes parties ».
+    if (vue.reglages.mode === 'correspondance') {
+      this.texte(c, 900, TEXTES.enLigne.fermerJeu, 22);
+      this.bouton(c, 1030, TEXTES.enLigne.mesParties, () => void this.montrerParties(), 0xd7f0c0);
+    }
     this.bouton(c, 1150, TEXTES.enLigne.annuler, () => {
       void serveur.envoyer(vue.id, { type: 'abandonner' }).catch(() => undefined);
       ecrirePartieEnCours(null);

@@ -310,6 +310,11 @@ function gouterSurveille(e) {
   if (n === 0) return null;
   return e.cour.regions[e.cour.ronde[e.surveillante % n]]?.id ?? null;
 }
+function gouterSuivant(e) {
+  const n = e.cour.ronde.length;
+  if (n === 0) return null;
+  return e.cour.regions[e.cour.ronde[(e.surveillante + 1) % n]]?.id ?? null;
+}
 function equipementActif(e, noeud) {
   return e.equipements ? e.cour.noeuds[noeud]?.equipement : void 0;
 }
@@ -476,6 +481,29 @@ function optionsEffet(e, effet2) {
 }
 function sourceEffet(effet2) {
   return effet2.type === "pouvoir" ? effet2.role : effet2.equipement;
+}
+function actionsLegales(e) {
+  if (e.fin) return [];
+  if (e.attente) {
+    return [
+      ...e.attente.options.map((option) => ({ type: "choisir", option })),
+      { type: "passer" }
+    ];
+  }
+  const actions = [];
+  const bande = e.courant;
+  if (peutAppeler(e, bande)) actions.push({ type: "appeler" });
+  const j = e.joueurs[bande];
+  const connectes = noeudsConnectes(e, bande);
+  for (const el of j.rang) {
+    if (j.infirmerie.includes(el.id)) continue;
+    for (const cible of Object.keys(e.cour.noeuds)) {
+      if (posePossible(e, bande, el, cible, connectes)) {
+        actions.push({ type: "envoyer", eleveId: el.id, cible });
+      }
+    }
+  }
+  return actions;
 }
 function memeOption(a, b) {
   if (a.type !== b.type) return false;
@@ -1122,10 +1150,376 @@ function signaturesPour(c) {
   return s;
 }
 
+// src/ia/coups.ts
+function passerPermis(e) {
+  const a = e.attente;
+  if (!a) return false;
+  if (pouvoirFacultatif(a.effet)) return true;
+  return a.options.length === 0;
+}
+function roleDe(e, eleveId) {
+  const j = e.joueurs[e.courant];
+  return j.rang.find((el) => el.id === eleveId)?.role ?? j.cpe.find((el) => el.id === eleveId)?.role ?? eleveId;
+}
+function cleOption2(e, o) {
+  switch (o.type) {
+    case "poser":
+      return `poser:${roleDe(e, o.eleveId)}:${o.cible}`;
+    case "repecher":
+      return `repecher:${roleDe(e, o.eleveId)}`;
+    case "cpe":
+    case "rappeler":
+      return `${o.type}:${o.ilot}`;
+    case "glisser":
+      return `glisser:${o.depart}:${o.arrivee}`;
+    case "surveillante":
+      return `surveillante:${o.position}`;
+    default:
+      return o.type;
+  }
+}
+function cleAction(e, a) {
+  switch (a.type) {
+    case "envoyer":
+      return `envoyer:${roleDe(e, a.eleveId)}:${a.cible}`;
+    case "choisir":
+      return cleOption2(e, a.option);
+    default:
+      return a.type;
+  }
+}
+function actionsIA(e) {
+  const vues = /* @__PURE__ */ new Set();
+  const res = [];
+  for (const a of actionsLegales(e)) {
+    if (a.type === "passer" && !passerPermis(e)) continue;
+    const cle = cleAction(e, a);
+    if (vues.has(cle)) continue;
+    vues.add(cle);
+    res.push(a);
+  }
+  return res.length > 0 ? res : actionsLegales(e).slice(0, 1);
+}
+function coupsDuTour(depart, limite = 600) {
+  const bande = depart.courant;
+  const tour = depart.tour;
+  const res = [];
+  const explorer = (e, actions) => {
+    if (res.length >= limite) return;
+    if (e.fin || e.courant !== bande || e.tour !== tour) {
+      res.push({ actions, etat: e });
+      return;
+    }
+    for (const a of actionsIA(e)) {
+      explorer(jouer(e, a), [...actions, a]);
+      if (res.length >= limite) return;
+    }
+  };
+  explorer(depart, []);
+  return res;
+}
+
+// src/ia/evaluation.ts
+var POIDS_DEFAUT = {
+  bonPoint: 120,
+  region: 45,
+  gardeSurveillante: 0.55,
+  gardeProchaine: 0.8,
+  ilot: 9,
+  solidite: 7,
+  planque: 10,
+  distanceCabane: 14,
+  menaceAuTrait: 900,
+  menaceEnAttente: 90,
+  rang: 40,
+  forceRang: 30,
+  couloir: 0.6,
+  sonnerie: 40,
+  adversaire: 1
+};
+var VICTOIRE = 1e6;
+function cout(e, b, noeud) {
+  const n = e.cour.noeuds[noeud];
+  if (!n) return Infinity;
+  if (n.type === "cabane") return n.bande === b ? 0 : 1;
+  const s = sommet(e, noeud);
+  if (!s) return 1;
+  if (s.bande === b) return 0;
+  if (estPlanque(e, noeud)) return Infinity;
+  return valeur(s.role) === 7 ? 1.6 : 1;
+}
+function distanceCabane(e, b) {
+  const dist = {};
+  const file = [];
+  for (const c of e.cour.cabanes[b]) {
+    dist[c] = 0;
+    file.push(c);
+  }
+  let change = true;
+  while (change) {
+    change = false;
+    for (const n of Object.keys(dist)) {
+      const d = dist[n];
+      const noeud = e.cour.noeuds[n];
+      if (noeud?.type === "cabane" && noeud.bande !== b) continue;
+      for (const v of e.cour.voisins[n] ?? []) {
+        if (!alleeOuverte(e.cour, v.allee, n)) continue;
+        const nd = d + cout(e, b, v.noeud);
+        if (nd < (dist[v.noeud] ?? Infinity)) {
+          dist[v.noeud] = nd;
+          change = true;
+        }
+      }
+    }
+  }
+  let min = Infinity;
+  for (const c of e.cour.cabanes[adversaire(b)]) min = Math.min(min, dist[c] ?? Infinity);
+  return min;
+}
+function menaceCabane(e, b) {
+  const j = e.joueurs[b];
+  const connectes = noeudsConnectes(e, b);
+  const cabanes = e.cour.cabanes[adversaire(b)].filter((c) => connectes.has(c));
+  if (cabanes.length === 0) return false;
+  const bloques = e.courant === b ? j.infirmerie : [];
+  return j.rang.some(
+    (el) => !bloques.includes(el.id) && cabanes.some((c) => posePossible(e, b, el, c, connectes))
+  );
+}
+function valeurBande(e, b, p) {
+  const j = e.joueurs[b];
+  let score = j.bonsPoints * p.bonPoint;
+  const garde = gouterSurveille(e);
+  const prochaine = gouterSuivant(e);
+  for (const r of e.cour.regions) {
+    if (e.regionsPrises[r.id]) continue;
+    let tenus = 0;
+    let bloquee = false;
+    for (const i of r.ilots) {
+      const s = sommet(e, i);
+      if (s?.bande === b) tenus++;
+      else if (s && estPlanque(e, i)) bloquee = true;
+    }
+    if (bloquee || tenus === 0) continue;
+    const part = tenus / r.ilots.length;
+    let f = 1;
+    if (r.id === garde) f = p.gardeSurveillante;
+    else if (r.id === prochaine) f = p.gardeProchaine;
+    const decisif = j.bonsPoints + r.bonsPoints >= e.cour.seuilBonsPoints ? 1.6 : 1;
+    score += p.region * r.bonsPoints * part * part * f * decisif;
+  }
+  for (const i of e.cour.ilots) {
+    const s = sommet(e, i);
+    if (s?.bande !== b) continue;
+    score += p.ilot;
+    const v = valeur(s.role);
+    score += p.solidite * ((v ?? 0) / 7);
+    if (estPlanque(e, i)) score += p.planque;
+  }
+  const d = distanceCabane(e, b);
+  score -= p.distanceCabane * Math.min(d, 6);
+  const jouables = j.rang.filter((el) => !(e.courant === b && j.infirmerie.includes(el.id)));
+  score += p.rang * jouables.length;
+  score += p.forceRang * jouables.reduce((t, el) => t + (valeur(el.role) ?? 3.5), 0) / 7;
+  score += p.couloir * j.couloir.length;
+  const reserve = j.rang.length + j.couloir.length;
+  if (reserve < 4) score -= p.sonnerie * (4 - reserve);
+  return score;
+}
+function evaluer(e, b, p = POIDS_DEFAUT) {
+  if (e.fin) {
+    return e.fin.gagnant === b ? VICTOIRE - e.tour : -VICTOIRE + e.tour;
+  }
+  const adv = adversaire(b);
+  let score = valeurBande(e, b, p) - p.adversaire * valeurBande(e, adv, p);
+  const trait = e.courant;
+  const autre2 = adversaire(trait);
+  if (menaceCabane(e, trait)) score += (trait === b ? 1 : -1) * p.menaceAuTrait;
+  if (menaceCabane(e, autre2)) score += (autre2 === b ? 1 : -1) * p.menaceEnAttente;
+  return score;
+}
+
+// src/ia/information.ts
+function elevesConnus(e, vue) {
+  const adv = adversaire(vue);
+  const reveles = /* @__PURE__ */ new Set();
+  for (const ev of e.journal) {
+    if ((ev.type === "repechage" || ev.type === "rappel") && ev.bande === adv) {
+      reveles.add(ev.eleveId);
+    }
+    if (ev.type === "infirmerie" && ev.bande === adv) reveles.add(ev.eleveId);
+  }
+  for (const id of e.joueurs[adv].infirmerie) reveles.add(id);
+  return new Set(e.joueurs[adv].rang.filter((el) => reveles.has(el.id)).map((el) => el.id));
+}
+function trier(eleves) {
+  return eleves.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+function determiniser(e, vue, rng) {
+  const connus = elevesConnus(e, vue);
+  const d = clonerEtat(e);
+  d.journal = [];
+  let r = rng;
+  const moi = d.joueurs[vue];
+  {
+    const [m, s2] = melanger(trier([...moi.couloir, ...moi.absents]), r);
+    r = s2;
+    moi.couloir = m.slice(0, moi.couloir.length);
+    moi.absents = m.slice(moi.couloir.length);
+  }
+  const lui = d.joueurs[adversaire(vue)];
+  const fixes = lui.rang.filter((el) => connus.has(el.id));
+  const caches3 = lui.rang.filter((el) => !connus.has(el.id));
+  {
+    const [m, s2] = melanger(trier([...caches3, ...lui.couloir, ...lui.absents]), r);
+    r = s2;
+    const nr = caches3.length;
+    const nc = lui.couloir.length;
+    const rang = [...fixes, ...m.slice(0, nr)];
+    lui.rang = rang;
+    lui.couloir = m.slice(nr, nr + nc);
+    lui.absents = m.slice(nr + nc);
+  }
+  const [v, s] = tirer(r);
+  d.rng = Math.floor(v * 4294967296) >>> 0;
+  return [d, s];
+}
+
+// src/ia/joueur.ts
+var NIVEAUX = {
+  /** Joue n'importe quel coup permis : la référence la plus basse, pour l'arène. */
+  hasard: {
+    nom: "hasard",
+    profondeur: 1,
+    determinisations: 1,
+    largeur: 1,
+    bruit: 0,
+    erreur: 1,
+    limiteCoups: 1,
+    poids: POIDS_DEFAUT
+  },
+  facile: {
+    nom: "facile",
+    profondeur: 1,
+    determinisations: 1,
+    largeur: 1,
+    bruit: 70,
+    erreur: 0.2,
+    limiteCoups: 300,
+    // Ne voit pas venir les attaques de cabane.
+    poids: { ...POIDS_DEFAUT, menaceAuTrait: 0, menaceEnAttente: 0, distanceCabane: 3 }
+  },
+  moyen: {
+    nom: "moyen",
+    profondeur: 1,
+    determinisations: 3,
+    largeur: 1,
+    bruit: 10,
+    erreur: 0,
+    limiteCoups: 400,
+    poids: POIDS_DEFAUT
+  },
+  difficile: {
+    nom: "difficile",
+    profondeur: 2,
+    determinisations: 4,
+    largeur: 6,
+    bruit: 0,
+    erreur: 0,
+    limiteCoups: 400,
+    poids: POIDS_DEFAUT
+  }
+};
+function valeurCoup(c, b, config, profondeur) {
+  const e = c.etat;
+  if (profondeur <= 1 || e.fin) return evaluer(e, b, config.poids);
+  let pire = Infinity;
+  for (const r of coupsDuTour(e, config.limiteCoups)) {
+    const v = evaluer(r.etat, b, config.poids);
+    if (v < pire) pire = v;
+    if (pire <= -VICTOIRE / 2) break;
+  }
+  return pire === Infinity ? evaluer(e, b, config.poids) : pire;
+}
+function noterActions(etat, config, rng) {
+  const b = etat.courant;
+  let r = rng;
+  const n = Math.max(1, config.determinisations);
+  const mondes = [];
+  const notes1 = /* @__PURE__ */ new Map();
+  for (let k = 0; k < n; k++) {
+    const [monde, s] = determiniser(etat, b, r);
+    r = s;
+    const tours = /* @__PURE__ */ new Map();
+    for (const c of coupsDuTour(monde, config.limiteCoups)) {
+      const cle = cleAction(monde, c.actions[0]);
+      const liste = tours.get(cle) ?? [];
+      liste.push({ c, v: evaluer(c.etat, b, config.poids) });
+      tours.set(cle, liste);
+    }
+    for (const [cle, liste] of tours) {
+      liste.sort((x, y) => y.v - x.v);
+      notes1.set(cle, (notes1.get(cle) ?? 0) + liste[0].v / n);
+    }
+    mondes.push(tours);
+  }
+  if (config.profondeur < 2) return [notes1, r];
+  const retenues = [...notes1.entries()].sort((x, y) => y[1] - x[1]).slice(0, Math.max(1, config.largeur)).map(([cle]) => cle);
+  const notes2 = /* @__PURE__ */ new Map();
+  for (const tours of mondes) {
+    for (const cle of retenues) {
+      const liste = tours.get(cle) ?? [];
+      let best = -Infinity;
+      for (const { c } of liste.slice(0, 3)) best = Math.max(best, valeurCoup(c, b, config, 2));
+      notes2.set(cle, (notes2.get(cle) ?? 0) + best / n);
+    }
+  }
+  return [notes2, r];
+}
+function choisirAction(etat, config, rng) {
+  const cfg = typeof config === "string" ? NIVEAUX[config] : config;
+  const candidates = actionsIA(etat);
+  if (candidates.length === 0) {
+    const repli = actionsLegales(etat)[0];
+    if (!repli) throw new Error("Aucune action possible pour l\u2019IA.");
+    return [repli, rng];
+  }
+  let r = rng;
+  if (candidates.length === 1) return [candidates[0], r];
+  if (cfg.erreur > 0) {
+    const [v, s2] = tirer(r);
+    r = s2;
+    if (v < cfg.erreur) {
+      const [i, s22] = tirerEntier(r, candidates.length);
+      return [candidates[i], s22];
+    }
+  }
+  const [notes, s] = noterActions(etat, cfg, r);
+  r = s;
+  let meilleure = candidates[0];
+  let max = -Infinity;
+  for (const a of candidates) {
+    let v = notes.get(cleAction(etat, a)) ?? -Infinity;
+    if (cfg.bruit > 0 && v > -VICTOIRE / 2 && v < VICTOIRE / 2) {
+      const [u, s2] = tirer(r);
+      const [w, s3] = tirer(s2);
+      r = s3;
+      v += (u + w - 1) * cfg.bruit;
+    }
+    if (v > max) {
+      max = v;
+      meilleure = a;
+    }
+  }
+  return [meilleure, r];
+}
+
 // src/reseau/arbitre.ts
 var DELAI_TOUR_DEFAUT = 120;
 var DELAI_TOUR_MIN = 30;
 var DELAI_TOUR_MAX = 7 * 24 * 3600;
+var DELAI_CORRESPONDANCE = 24 * 3600;
+var NIVEAU_REMPLACANT = "moyen";
 var cours = /* @__PURE__ */ new Map();
 function courDe(carte) {
   let cour = cours.get(carte);
@@ -1152,7 +1546,8 @@ function validerReglages(r) {
   for (const b of ["rouge", "bleu"]) {
     if (!(equipes[b] in EQUIPES)) throw new Refus("reglages_invalides", "\xC9quipe inconnue.");
   }
-  const delai = r.delaiTour ?? DELAI_TOUR_DEFAUT;
+  const mode = r.mode === "correspondance" ? "correspondance" : "direct";
+  const delai = r.delaiTour ?? (mode === "correspondance" ? DELAI_CORRESPONDANCE : DELAI_TOUR_DEFAUT);
   if (!Number.isFinite(delai) || delai < DELAI_TOUR_MIN || delai > DELAI_TOUR_MAX) {
     throw new Refus("reglages_invalides", "Temps par tour hors limites.");
   }
@@ -1160,8 +1555,12 @@ function validerReglages(r) {
     carte,
     equipements: r.equipements ?? true,
     equipes: { rouge: equipes.rouge, bleu: equipes.bleu },
-    delaiTour: Math.round(delai)
+    delaiTour: Math.round(delai),
+    mode
   };
+}
+function correspondance(p) {
+  return p.reglages.mode === "correspondance";
 }
 function ouvrirPartie(id, code, hote, reglages, maintenant, nom) {
   return {
@@ -1234,7 +1633,8 @@ function jouerAction(p, bande, action, version, maintenant) {
     throw new Refus("version_perimee", "La partie a chang\xE9 entre-temps.");
   }
   if (etat.courant !== bande) throw new Refus("pas_ton_tour", "Ce n\u2019est pas ton tour.");
-  if (p.echeance !== null && maintenant > p.echeance) {
+  if (p.ordi === bande) throw new Refus("remplace", "L\u2019ordi joue \xE0 ta place.");
+  if (p.echeance !== null && maintenant > p.echeance && !correspondance(p)) {
     throw new Refus("pas_ton_tour", "Ton temps est \xE9coul\xE9.");
   }
   let suivant;
@@ -1253,18 +1653,59 @@ function jouerAction(p, bande, action, version, maintenant) {
     );
   }
   const nouveauTour = suivant.courant !== etat.courant;
-  return {
+  const q = {
     ...p,
     etat: s,
     version: p.version + 1,
     echeance: nouveauTour ? maintenant + p.reglages.delaiTour * 1e3 : p.echeance,
     majLe: maintenant
   };
+  return q.ordi && suivant.courant === q.ordi ? jouerOrdi(q, maintenant) : q;
+}
+function jouerOrdi(p, maintenant) {
+  const camp = p.ordi;
+  if (!camp || !p.etat) return p;
+  let e = restaurer(p.etat);
+  if (e.fin || e.courant !== camp) return p;
+  let rng = graineVersEtat((p.etat.rng ^ p.version * 2654435761) >>> 0);
+  for (let n = 0; !e.fin && e.courant === camp; n++) {
+    if (n > 200) throw new Error("L\u2019ordi ne finit pas son tour.");
+    const [action, suivant] = choisirAction(e, NIVEAU_REMPLACANT, rng);
+    rng = suivant;
+    e = jouer(e, action);
+  }
+  const s = stocker(e);
+  if (e.fin) {
+    return terminer2(
+      { ...p, etat: s },
+      { gagnant: e.fin.gagnant, raison: e.fin.raison },
+      maintenant
+    );
+  }
+  return {
+    ...p,
+    etat: s,
+    version: p.version + 1,
+    echeance: maintenant + p.reglages.delaiTour * 1e3,
+    majLe: maintenant
+  };
+}
+function relayerParOrdi(p, demandeur, maintenant) {
+  if (!correspondance(p) || p.statut !== "en_cours" || !p.etat || p.ordi) return p;
+  if (p.echeance === null || maintenant <= p.echeance) return p;
+  const absent = p.etat.courant;
+  if (absent === demandeur) return p;
+  return jouerOrdi({ ...p, ordi: absent }, maintenant);
 }
 function traiter(p, compte, demande, maintenant) {
   const bande = bandeDe(p, compte);
   const echue = verifierTemps(p, maintenant);
   if (echue !== p) return echue;
+  const relayee = relayerParOrdi(p, bande, maintenant);
+  if (relayee !== p) {
+    if (demande.type !== "abandonner") return relayee;
+    p = relayee;
+  }
   switch (demande.type) {
     case "jouer":
       return jouerAction(p, bande, demande.action, demande.version, maintenant);
@@ -1284,6 +1725,7 @@ function verifierTemps(p, maintenant) {
   if (p.statut !== "en_cours" || !p.etat || p.echeance === null || maintenant <= p.echeance) {
     return p;
   }
+  if (correspondance(p)) return p;
   return terminer2(p, { gagnant: adversaire(p.etat.courant), raison: "temps" }, maintenant);
 }
 function vuePour(p, compte) {
@@ -1300,7 +1742,9 @@ function vuePour(p, compte) {
     etat: p.etat ? p.statut === "finie" ? p.etat : masquer(p.etat, bande) : null,
     issue: p.issue,
     echeance: p.echeance,
-    adversaire: p.noms?.[adversaire(bande)] ?? null
+    adversaire: p.noms?.[adversaire(bande)] ?? null,
+    ordi: p.ordi ?? null,
+    majLe: p.majLe
   };
 }
 
@@ -1427,6 +1871,36 @@ function validerPseudo(saisie) {
 }
 var DUREE_INVITATION = 24 * 3600 * 1e3;
 
+// src/reseau/mesParties.ts
+var DUREE_PARTIES_FINIES = 3 * 24 * 3600 * 1e3;
+function etatMaPartie(v) {
+  if (v.statut === "finie") return "finie";
+  if (v.statut === "attente" || !v.etat) return "attente";
+  if (v.ordi === v.bande) return "remplace";
+  return v.etat.courant === v.bande ? "a_toi" : "a_lui";
+}
+var RANG = {
+  a_toi: 0,
+  a_lui: 1,
+  attente: 2,
+  remplace: 3,
+  finie: 4
+};
+function trierMesParties(vues, maintenant) {
+  return vues.filter((v) => v.statut !== "finie" || maintenant - (v.majLe ?? 0) <= DUREE_PARTIES_FINIES).sort((a, b) => {
+    const ea = etatMaPartie(a);
+    const eb = etatMaPartie(b);
+    if (ea !== eb) return RANG[ea] - RANG[eb];
+    if (ea === "a_toi") return (a.echeance ?? Infinity) - (b.echeance ?? Infinity);
+    return (b.majLe ?? 0) - (a.majLe ?? 0);
+  });
+}
+function nombreATonTour(vues, maintenant) {
+  return vues.filter(
+    (v) => etatMaPartie(v) === "a_toi" && (v.reglages.mode === "correspondance" || v.echeance === null || v.echeance > maintenant)
+  ).length;
+}
+
 // src/reseau/client.ts
 var SalleMemoire = class {
   constructor(horloge = () => Date.now(), hasard = () => Math.floor(Math.random() * 4294967296)) {
@@ -1443,10 +1917,15 @@ var SalleMemoire = class {
   liens = /* @__PURE__ */ new Map();
   invites = /* @__PURE__ */ new Map();
   guetteurs = /* @__PURE__ */ new Set();
+  /** Ceux qui suivent toutes leurs parties (« Mes parties »), par compte. */
+  suiveurs = /* @__PURE__ */ new Map();
   enregistrer(p) {
     this.parties.set(p.id, p);
     if (p.statut !== "attente" && this.invites.delete(p.id)) this.prevenirInvitations();
     for (const prevenir of this.abonnes.get(p.id) ?? []) prevenir();
+    for (const j of [p.joueurs.rouge, p.joueurs.bleu]) {
+      if (j) for (const prevenir of this.suiveurs.get(j) ?? []) prevenir();
+    }
   }
   trouver(id) {
     const p = this.parties.get(id);
@@ -1547,9 +2026,16 @@ var SalleMemoire = class {
         return () => set.delete(prevenir);
       },
       async mesParties() {
+        const limite = salle.horloge() - DUREE_PARTIES_FINIES;
         return [...salle.parties.values()].filter(
-          (p) => p.statut !== "finie" && (p.joueurs.rouge === compte || p.joueurs.bleu === compte)
+          (p) => (p.statut !== "finie" || p.majLe >= limite) && (p.joueurs.rouge === compte || p.joueurs.bleu === compte)
         ).map((p) => vuePour(p, compte));
+      },
+      suivreMesParties(rappel) {
+        let set = salle.suiveurs.get(compte);
+        if (!set) salle.suiveurs.set(compte, set = /* @__PURE__ */ new Set());
+        set.add(rappel);
+        return () => set.delete(rappel);
       },
       async profil() {
         return salle.profils.get(compte) ?? null;
@@ -1804,25 +2290,32 @@ var retournerBande = autre;
 export {
   ALPHABET_CODE,
   CourAsymetrique,
+  DELAI_CORRESPONDANCE,
   DELAI_TOUR_DEFAUT,
   DELAI_TOUR_MAX,
   DELAI_TOUR_MIN,
   DUREE_INVITATION,
+  DUREE_PARTIES_FINIES,
   LONGUEUR_CODE,
+  NIVEAU_REMPLACANT,
   PSEUDO_MAX,
   PSEUDO_MIN,
   Refus,
   SalleMemoire,
   bandeDe,
+  correspondance,
   courDe,
   elevesConnusDuRang,
   estCache,
+  etatMaPartie,
   masquer,
   miroirDe,
+  nombreATonTour,
   normaliserCode,
   nouveauCode,
   ouvrirPartie,
   rejoindrePartie,
+  relayerParOrdi,
   restaurer,
   retournerAction,
   retournerBande,
@@ -1831,6 +2324,7 @@ export {
   retournerOption,
   stocker,
   traiter,
+  trierMesParties,
   validerPseudo,
   validerReglages,
   verifierTemps,

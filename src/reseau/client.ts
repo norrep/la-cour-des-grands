@@ -5,6 +5,7 @@
 import type { EquipeId } from '../data/equipes';
 import { ouvrirPartie, rejoindrePartie, traiter, verifierTemps, vuePour } from './arbitre';
 import { DUREE_INVITATION, validerPseudo } from './amis';
+import { DUREE_PARTIES_FINIES } from './mesParties';
 import { nouveauCode, normaliserCode } from './codes';
 import {
   Refus,
@@ -31,8 +32,13 @@ export interface ServeurParties {
   lire(partieId: string): Promise<VueJoueur>;
   /** Prévient à chaque changement de la partie. Rend la fonction qui arrête le suivi. */
   suivre(partieId: string, rappel: (vue: VueJoueur) => void): () => void;
-  /** Les parties pas encore finies de ce joueur (pour les reprendre). */
+  /**
+   * Les parties de ce joueur : en attente, en cours, et finies depuis moins de 3 jours (pour voir
+   * le résultat en revenant). Dans n'importe quel ordre (voir `trierMesParties`).
+   */
   mesParties(): Promise<VueJoueur[]>;
+  /** Prévient quand l'une de ses parties change. Rend la fonction qui arrête le suivi. */
+  suivreMesParties(rappel: () => void): () => void;
   /** Le profil de ce joueur, ou `null` s'il n'a pas encore choisi de pseudo. */
   profil(): Promise<Profil | null>;
   /** Choisit (ou change) son pseudo ; le code ami est tiré la première fois. */
@@ -62,6 +68,8 @@ export class SalleMemoire {
   private liens = new Map<string, Set<string>>();
   private invites = new Map<string, Invitation & { pour: string }>();
   private guetteurs = new Set<() => void>();
+  /** Ceux qui suivent toutes leurs parties (« Mes parties »), par compte. */
+  private suiveurs = new Map<string, Set<() => void>>();
 
   constructor(
     private horloge: () => number = () => Date.now(),
@@ -73,6 +81,9 @@ export class SalleMemoire {
     // Une invitation ne vaut que tant que la partie attend.
     if (p.statut !== 'attente' && this.invites.delete(p.id)) this.prevenirInvitations();
     for (const prevenir of this.abonnes.get(p.id) ?? []) prevenir();
+    for (const j of [p.joueurs.rouge, p.joueurs.bleu]) {
+      if (j) for (const prevenir of this.suiveurs.get(j) ?? []) prevenir();
+    }
   }
 
   private trouver(id: string): PartieServeur {
@@ -180,12 +191,20 @@ export class SalleMemoire {
         return () => set.delete(prevenir);
       },
       async mesParties() {
+        const limite = salle.horloge() - DUREE_PARTIES_FINIES;
         return [...salle.parties.values()]
           .filter(
             (p) =>
-              p.statut !== 'finie' && (p.joueurs.rouge === compte || p.joueurs.bleu === compte),
+              (p.statut !== 'finie' || p.majLe >= limite) &&
+              (p.joueurs.rouge === compte || p.joueurs.bleu === compte),
           )
           .map((p) => vuePour(p, compte));
+      },
+      suivreMesParties(rappel) {
+        let set = salle.suiveurs.get(compte);
+        if (!set) salle.suiveurs.set(compte, (set = new Set()));
+        set.add(rappel);
+        return () => set.delete(rappel);
       },
       async profil() {
         return salle.profils.get(compte) ?? null;
