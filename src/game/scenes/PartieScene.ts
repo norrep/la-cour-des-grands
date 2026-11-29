@@ -309,7 +309,7 @@ export class PartieScene extends Phaser.Scene {
     for (let i = 0; i < 4; i++) videosPartie.push(skin.videoGouter?.(i)?.url);
     for (const b of ['rouge', 'bleu'] as const)
       for (const r of ['cabane', 'bonsPoints'] as const)
-        videosPartie.push(skin.videoVictoire?.(b, r));
+        videosPartie.push(skin.videoVictoire?.(b, r, carte));
     for (const b of ['rouge', 'bleu'] as const) videosPartie.push(skin.videoDefaite?.(b));
     prechargerVideos(videosPartie);
     // Leurs bandes son, jouées à part pour ne pas être coupées par le téléphone (DV.9).
@@ -4863,7 +4863,7 @@ export class PartieScene extends Phaser.Scene {
     // Le perdant ne voit pas la fête de l'autre bande : il voit la sienne bouder.
     if (this.aPerdu(gagnant)) return skinActif().videoDefaite?.(adversaire(gagnant));
     if (raison === 'sonnerie') return undefined;
-    return skinActif().videoVictoire?.(gagnant, raison);
+    return skinActif().videoVictoire?.(gagnant, raison, this.donnees.carte);
   }
 
   /** Notre bande, quand ce téléphone joue un camp (contre l'ordinateur ou en ligne). */
