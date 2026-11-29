@@ -267,6 +267,8 @@ Les 15 bruitages réalistes générés d'abord ont tous été refusés (Clément
 
 Deuxième série (13 sons × 2) : retenus le plaquage (v2), le grand frère (v1), « Tuuut ! » (v2) et « Passe le téléphone » (v1). Bouton, prise, pioche, toboggan, puni, éternuement, sonnerie et pendule sont à refaire ; la victoire n'est pas encore choisie. Ces sons gardent leur bip provisoire en attendant.
 
+Troisième source (28/11) : Clément a envoyé les packs Kenney « Interface Sounds » et « UI Audio » (licence CC0, libres pour un jeu publié), rangés dans `sons/kenney/` du projet. Retenus : bouton `click_003`, prise `drop_002`, appel des copains `maximize_001`, toboggan `maximize_008`, puni `error_007`, pendule `switch20`. L'éternuement, la sonnerie et la victoire n'ont rien d'adapté dans ces packs : ils gardent leur bip provisoire.
+
 ## Surveillants lisibles et vivants (27/11)
 
 ### DS.1 — Sur la cour, le surveillant est un médaillon
@@ -635,3 +637,7 @@ Demande de Clément (« Fais ça ! », piste 4 de l'audit du 28/11) : jouer comm
 - **DM.3 — L'ordi prend la place de l'absent jusqu'à la fin.** Lecture retenue de « l'ordi joue à sa place pour terminer la partie » : quand l'ami de l'absent revient (ou attend devant la partie), l'ordi (niveau moyen, sans tricher) joue pour l'absent, tout de suite et à chaque tour suivant. Une bulle le dit : « Léo n'est pas revenu à temps : l'ordi joue pour lui. » L'absent qui revient voit « L'ordi joue à ta place » et ne peut plus jouer cette partie (pas de reprise de la main pour l'instant). Le résultat compte normalement.
 - **DM.4 — Page « Mes parties ».** Depuis le menu en ligne (« Mes parties (1 à toi) »), depuis l'attente d'un ami, depuis la partie (sous « Léo réfléchit… » et dans l'aide « ? »). Ordre : à toi (la plus pressée d'abord), à lui, parties ouvertes qui attendent un ami, puis les finies des 3 derniers jours (Gagné ! / Perdu…). 5 par page.
 - **DM.5 — Repère à l'accueil.** Tant qu'il n'y a pas de notifications (appli des stores), une pastille rouge qui se balance sur « Avec un ami en ligne » compte les parties où c'est à toi et les invitations.
+
+## Conseils en bulles (29/11, demande de Clément : « Fais conseil bulle »)
+
+- **DN.1 — Les conseils pour débuter deviennent des bulles posées sur la cour.** Plus de panneau en bas ni de voile : une bulle de BD pointe vers ce dont elle parle (la cabane adverse pour le but, un îlot où poser, l'allée du chemin, le rond « +2 copains », le médaillon du surveillant, un goûter, l'adversaire à plaquer). On peut jouer pendant qu'elle est là ; elle s'en va d'elle-même dès qu'on joue un coup ou un choix, ou d'un toucher sur sa croix. « Plus de conseils » reste en petit sous la bulle (et dans Réglages). Le conseil du pouvoir, sans cible propre, se met à l'autre bout de la cour pour ne pas cacher la consigne jaune du choix. Le conseil « +2 copains » attend que le rond soit affiché. Même ordre et même rythme qu'avant : un conseil de préparation par tour au plus.
