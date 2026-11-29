@@ -55,7 +55,7 @@ const RIG_CHEFTAINE: Rig = {
  * (demande de Clément, DG.22). Clé `decor` de l'îlot → nom du dessin dans `cartes/<carte>/`.
  * Piscine : les bouées dérivent avec le courant ; les autres îlots sont un simple bord de bassin.
  * Camp scout : la tyrolienne et l'échelle de corde portent les sentiers à sens unique ; les autres
- * îlots restent des touffes d'herbe.
+ * îlots sont une souche coupée à plat (`ilot`, choix de Clément).
  */
 const ILOTS: Record<CarteId, Record<string, string>> = {
   'cour-premier-jour': {},
@@ -69,7 +69,15 @@ const ILOTS: Record<CarteId, Record<string, string>> = {
     echelle: 'bord',
     bord: 'bord',
   },
-  'camp-scout': { tyrolienne: 'tyrolienne', echelleDeCorde: 'echelleDeCorde' },
+  'camp-scout': {
+    tyrolienne: 'tyrolienne',
+    echelleDeCorde: 'echelleDeCorde',
+    hamac: 'ilot',
+    tasDeBois: 'ilot',
+    feuDeCamp: 'ilot',
+    source: 'ilot',
+    totem: 'ilot',
+  },
 };
 
 const cle = (carte: CarteId, piece: string): string => `carte-${carte}-${piece}`;
