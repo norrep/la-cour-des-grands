@@ -114,6 +114,7 @@ import { choisirCarte } from '../../data/cartes';
 import { effacerIncrustations, jouerIncrust } from '../ui/incrust';
 import { prechargerVideos, videoEnMemoire } from '../videos';
 import { couchesPiscinePretes, poserDecorPiscine } from '../ui/decorPiscine';
+import { poserAmbiance, type Ambiance } from '../ui/ambiance';
 import { allerA } from '../ui/transitionScene';
 import { vibrer, vibrerMotif } from '../vibrations';
 
@@ -222,6 +223,7 @@ export class PartieScene extends Phaser.Scene {
   private etaitTourAdverse = false;
   /** La main est distribuée en animé au prochain dessin du rang (DX.3). */
   private distribuer = false;
+  private ambiance: Ambiance = { effrayer: () => undefined };
   /** La main remonte du repos au prochain dessin du rang : le tour revient au joueur (DX.3). */
   private leverMain = false;
   /** Pouvoir dont la vidéo est passée à la pose : sa résolution, au coup suivant, ne la remontre
@@ -379,10 +381,14 @@ export class PartieScene extends Phaser.Scene {
     cadrer(this);
     this.cameras.main.setBackgroundColor(COULEURS.fond);
     const decor = this.textures.exists(this.visuel.decor) ? this.visuel.decor : DECOR;
+    this.ambiance = { effrayer: () => undefined };
     if (this.donnees.carte === 'piscine' && couchesPiscinePretes(this)) {
       poserDecorPiscine(this);
+      this.ambiance = poserAmbiance(this, 'piscine', null);
     } else if (this.textures.exists(decor)) {
-      decorPlein(this.add.image(LARGEUR / 2, HAUTEUR / 2, decor));
+      const image = decorPlein(this.add.image(LARGEUR / 2, HAUTEUR / 2, decor));
+      // La petite vie de la carte (DX.13), sur le décor et sous la cour.
+      this.ambiance = poserAmbiance(this, this.donnees.carte ?? 'cour-premier-jour', image);
     }
     this.dyn = this.add.container(0, 0);
     // Un toucher bref ouvre la fiche ; il faut bouger un peu le doigt pour glisser.
@@ -4353,6 +4359,7 @@ export class PartieScene extends Phaser.Scene {
   private plaquage(id: string, badge: Phaser.GameObjects.Container, role: RoleId): void {
     const p = this.pos(id);
     jouerSon('plaque');
+    this.ambiance.effrayer();
     // Arrêt sur image (DX.5) : tout se fige 90 ms sur une image de choc (éclat blanc cerclé
     // d'encre), puis la secousse et le reste partent d'un coup : le choc a du poids.
     if (this.animations) {
