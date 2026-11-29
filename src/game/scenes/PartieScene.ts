@@ -86,7 +86,7 @@ import { aide, tonFun, tutoPasse } from '../ton';
 import { FUN } from '../../data/textesFun';
 import { creerBadge } from '../ui/badge';
 import { skinActif } from '../skins/index';
-import { poseRepos } from '../ui/marionnette';
+import { EVENEMENT_GESTE, poseRepos } from '../ui/marionnette';
 import { creerBouton } from '../ui/bouton';
 import { contourRect, contourRond, forme, graineDe, panneau } from '../ui/style';
 import { ecrireConseils, lireSons } from '../preferences';
@@ -130,6 +130,8 @@ const Y_PASTILLE_TOUR = 102;
 const MARGE_CADRE = 8;
 /** Hauteur du buste dans une carte de la main : la tête sort du haut de la carte. */
 const HAUTEUR_BUSTE = RANG.hauteurCarte + 10;
+/** Marque les cartes d'élève (main, loupe), pour les retrouver parmi les objets de l'écran. */
+const CARTE_MAIN = 'carteMain';
 /** Pastille d'un élève posé sur un îlot : un peu plus grande que l'îlot, la tête dépasse. */
 const DIAMETRE_PASTILLE = 112;
 const RAYON_DEPOT = 75;
@@ -3204,6 +3206,9 @@ export class PartieScene extends Phaser.Scene {
     const badge = skin.buste
       ? skin.buste(this, el.bande, el.role, l - 8, HAUTEUR_BUSTE)
       : skin.eleve(this, el.bande, el.role, 84);
+    // Bras levés, l'élève déborde sur les cartes voisines : la sienne passe devant elles le temps
+    // du geste, sinon la carte de droite recouvrait sa main (DY.2).
+    badge.on(EVENEMENT_GESTE, () => this.passerDevant(carte));
     // Le bas du débardeur glisse juste sous le cadre du bas : l'élève s'appuie dessus (DL.18).
     badge.setPosition(0, skin.buste ? h / 2 - m + 3 - HAUTEUR_BUSTE / 2 : -10);
     const trait = this.basCadreCollection(el.bande);
@@ -3228,11 +3233,24 @@ export class PartieScene extends Phaser.Scene {
       enfants.forEach((o) => (o as unknown as { setAlpha(a: number): void }).setAlpha(0.5));
     }
     const carte = this.add.container(x, y, enfants);
-    carte.setSize(l, h);
+    carte.setSize(l, h).setData(CARTE_MAIN, true);
     // Les cartes sont posées un peu de travers, comme sur une table.
     carte.setRotation(((Math.round(x) % 3) - 1) * 0.03);
     this.ajouter(carte);
     return carte;
+  }
+
+  /** Passe la carte devant les autres cartes de la main, sans passer devant le reste de l'écran. */
+  private passerDevant(carte: Phaser.GameObjects.Container): void {
+    const parent = carte.parentContainer;
+    if (!parent) return;
+    let derniere: Phaser.GameObjects.GameObject | null = null;
+    // Une carte qu'on glisse reste au-dessus de tout.
+    for (const o of parent.list) {
+      if (o !== carte && o.getData?.(CARTE_MAIN) && !(o.input?.dragState ?? 0)) derniere = o;
+    }
+    if (derniere && parent.getIndex(derniere) > parent.getIndex(carte))
+      parent.moveAbove(carte, derniere);
   }
 
   private texteFicheEleve(el: Eleve, malade: boolean, jouable: boolean): string {

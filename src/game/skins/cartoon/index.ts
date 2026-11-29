@@ -76,10 +76,15 @@ function textures(): TextureSkin[] {
 
 /** Haut de la tête, en pixels de texture depuis les pieds (négatif). */
 const hautTete = (r: Rig) => r.pieces.tete.pos[1] - r.pieces.tete.pivot[1];
-/** Largeur de case que la tête d'un buste peut occuper (DT.4) ; le masque laisse en plus du jeu
- * pour une tête décentrée ou qui se balance (couettes des Vers). */
+/** Largeur de case que la tête d'un buste peut occuper (DT.4). */
 const TETE_DEBORDE = 1.2;
-const MASQUE_TETE = 1.6;
+/**
+ * Largeur du masque d'un buste, en largeurs de case : il ne coupe que sous le débardeur. Bras levés
+ * à l'horizontale, un Alien « grosse tête » tend la main à 1,35 case du centre : à 1,6 case de large
+ * (0,8 de chaque côté), le masque lui coupait la main (DY.1). Les bras débordent librement sur les
+ * cartes voisines (validé pour les Aliens).
+ */
+const MASQUE_LARGEUR = 4;
 /** Bas du débardeur (un peu au-dessus des hanches), en pixels de texture depuis les pieds. */
 const basBuste = (r: Rig) => r.pieces.tronc.pos[1] - r.hauteur * 0.03;
 
@@ -225,13 +230,12 @@ export const SKIN_CARTOON: Skin = {
     // Le bas du débardeur au bas de la carte.
     m.racine.setY(hauteur / 2 - bas * echelle);
     const buste = scene.add.container(0, 0, [m.racine]);
-    // Le masque ne coupe que sous le débardeur ; sur les côtés il laisse du jeu pour une tête
-    // décentrée ou qui se balance, et pour les mains.
+    // Le masque ne coupe que sous le débardeur : têtes et bras levés sortent de la carte.
     const masque = masqueQuiSuit(scene, buste, (g) =>
       g.fillRect(
-        (-largeur * MASQUE_TETE) / 2,
+        (-largeur * MASQUE_LARGEUR) / 2,
         -hauteur / 2 - hauteur,
-        largeur * MASQUE_TETE,
+        largeur * MASQUE_LARGEUR,
         hauteur * 2,
       ),
     );
