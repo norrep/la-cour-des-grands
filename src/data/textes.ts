@@ -450,13 +450,13 @@ export const TEXTES = {
         contexte:
           'Sortie piscine ! Deux bandes se disputent les quatre coins et le grand bain sous l’œil de Monsieur Yvon.',
         regle:
-          'Le courant : après chaque tour complet, les quatre bouées du grand bain tournent d’un cran, avec tout ce qu’il y a dessus. Chaque coin se fait et se défait avec elles. Deux lignes d’eau font raccourci : des douches au canard, et du bord au matelas.',
+          'Le courant : après chaque tour complet, les quatre bouées du grand bain tournent d’un cran, avec tout ce qu’il y a dessus. Chaque coin se fait et se défait avec elles. Deux lignes d’eau font raccourci du bord du bassin jusqu’aux bouées.',
       },
       'camp-scout': {
         contexte:
           'Camp scout ! Deux bandes se disputent les goûters du camp avant que Babette ne sonne le rassemblement.',
         regle:
-          'Sens unique : la tyrolienne ne fait que descendre (du hamac vers la source), l’échelle de corde ne fait que monter (du totem vers le tas de bois).',
+          'Sens unique : la tyrolienne ne fait que descendre, l’échelle de corde ne fait que monter : suis les flèches.',
       },
     } as Partial<Record<string, { contexte: string; regle: string }>>,
   },

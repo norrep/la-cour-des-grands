@@ -36,7 +36,15 @@ export const GOUTERS = [
 export function cleGouter(i: number): string {
   return GOUTERS[i % GOUTERS.length] ?? GOUTERS[0];
 }
-export const ILLUSTRATIONS: Partial<Record<string, string>> = { banc: 'decor-banc' };
+export const ILLUSTRATIONS: Partial<Record<string, string>> = {
+  banc: 'decor-banc',
+  cabanePerchee: 'decor-cabanePerchee',
+  porteVieScolaire: 'decor-porteVieScolaire',
+  buts: 'decor-buts',
+  toboggan: 'decor-toboggan',
+  marelle: 'decor-marelle',
+  bancMaitresses: 'decor-bancMaitresses',
+};
 
 /** La police ronde du jeu doit être prête avant d'écrire quoi que ce soit (2 s au plus). */
 function chargerPolice(): Promise<unknown> {
