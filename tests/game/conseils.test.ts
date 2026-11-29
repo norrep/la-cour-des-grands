@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { jouer } from '../../src/engine/index';
 import {
+  cibleConseil,
   prochainConseil,
   TOUR_SURVEILLANTE,
   TOUR_ZONES,
@@ -64,5 +65,20 @@ describe('Conseils pour débuter', () => {
 
   it('ne dit rien pendant la passe du téléphone', () => {
     expect(prochainConseil(situation(), 'passe', vus())).toBeNull();
+  });
+
+  it('chaque bulle pointe vers ce dont elle parle (DN.1)', () => {
+    const e = situation({ rang: { rouge: ['grand'] } });
+    expect(cibleConseil(e, 'but', 'rouge')).toEqual({ type: 'noeud', id: e.cour.cabanes.bleu[0] });
+    const glisser = cibleConseil(e, 'glisser', 'rouge');
+    expect(glisser?.type).toBe('noeud');
+    expect(e.cour.noeuds[(glisser as { id: string }).id]?.type).toBe('ilot');
+    expect(cibleConseil(e, 'appeler', 'rouge')).toEqual({ type: 'appel' });
+    expect(cibleConseil(e, 'pouvoir', 'rouge')).toBeNull();
+  });
+
+  it('pas de bulle « glisser » qui pointe dans le vide sans élève à poser', () => {
+    const e = situation({ rang: { rouge: [] } });
+    expect(cibleConseil(e, 'glisser', 'rouge')).toBeNull();
   });
 });
