@@ -1930,6 +1930,20 @@ export class PartieScene extends Phaser.Scene {
     if (!this.silhouette(x, y, 1)) this.etiquette(x, y + 34, TEXTES.surveillante, COULEURS.papier);
     this.objetsJosiane = this.dyn.list.slice(avant);
     this.ancreJosiane = { x, y };
+    // Il passe sous les élèves : sa rosette ne doit jamais cacher la tête d'un voisin.
+    this.glisserSousLesEleves(this.objetsJosiane);
+  }
+
+  /** Range ces objets juste sous le premier élève de la cour, dans le même ordre. */
+  private glisserSousLesEleves(objets: Phaser.GameObjects.GameObject[]): void {
+    let premier = -1;
+    for (const badge of this.badges.values()) {
+      const i = this.dyn.getIndex(badge);
+      if (i >= 0 && (premier < 0 || i < premier)) premier = i;
+    }
+    if (premier < 0) return;
+    const eleve = this.dyn.getAt(premier) as Phaser.GameObjects.GameObject;
+    for (const o of objets) this.dyn.moveBelow(o, eleve);
   }
 
   /** Îlots touchables pendant certains choix (Rapporteuse, banc, buts, toboggan). */
