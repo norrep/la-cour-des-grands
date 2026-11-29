@@ -60,6 +60,22 @@ Store. Les choix ci-dessous visent la sortie, pas un prototype.
   donc toujours close avant d'être vue.
 - Abandon : depuis l'aide « ? » pendant la partie, deux touchers (« Abandonner », « Sûr ? »).
 
+## Chacun son tour et « Mes parties » (DM)
+
+- En invitant, l'hôte choisit **En direct** (2 min par tour, le retardataire perd, comme avant)
+  ou **Chacun son tour** (`reglages.mode = 'correspondance'`, 24 h par tour).
+- Chacun son tour, le temps passé ne clôt rien : le retardataire peut encore jouer. Dès que son
+  adversaire se manifeste (menu, « Mes parties », pendule de la partie), l'arbitre confie le camp
+  absent à l'ordi (`PartieServeur.ordi`, niveau moyen, qui ne lit que la vue de son camp) et
+  l'ordi joue tout de suite, puis répond à chaque coup jusqu'à la fin. Le joueur remplacé peut
+  regarder la partie mais plus y jouer (refus `remplace`). Toujours pas de tâche planifiée.
+- « Mes parties » liste toutes les parties du compte (à toi, à lui, en attente, finies depuis
+  moins de 3 jours), se met à jour en temps réel (`suivreMesParties`) et ouvre une partie d'un
+  toucher. L'accueil montre une pastille rouge : parties où c'est à toi + invitations, seulement
+  si ce téléphone a déjà un compte (pas de connexion pour rien).
+- Pas de migration : tout tient dans `parties.donnees` et `vues.vue`. Il faut seulement
+  redéployer la fonction `arbitre`.
+
 ## Amis (DR.12)
 
 - Chaque joueur choisit un pseudo (2 à 16 lettres) en entrant dans le jeu en ligne ; il reçoit un
@@ -89,7 +105,8 @@ Store. Les choix ci-dessous visent la sortie, pas un prototype.
 2. Projet Supabase : tables, sécurité, comptes anonymes, fonction arbitre. ← fait
 3. Écran : jouer en ligne, inviter par lien ou code, partie en direct, reprise. ← fait
 4. Amis, abandon et temps à l'écran. ← fait
-5. Notifications « c'est ton tour », comptes Apple/Google.
+5. Chacun son tour, « Mes parties », l'ordi qui remplace l'absent. ← fait (DM)
+6. Notifications « c'est ton tour » (avec l'appli des stores), comptes Apple/Google.
 
 ## Projet Supabase et mise en ligne du serveur
 

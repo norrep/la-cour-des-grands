@@ -15,6 +15,13 @@ import type { EquipeId } from '../data/equipes';
 /** Où en est une partie en ligne. */
 export type Statut = 'attente' | 'en_cours' | 'finie';
 
+/**
+ * Comment on joue en ligne (DM.1) : « en direct », les deux amis connectés en même temps (2 min
+ * par tour, le retardataire perd) ; ou « chacun son tour », comme les échecs par correspondance
+ * (24 h par tour ; passé ce temps, l'ordi joue à la place de celui qui n'est pas revenu).
+ */
+export type ModeEnLigne = 'direct' | 'correspondance';
+
 /** Comment une partie en ligne se termine : par les règles, ou hors des règles. */
 export type RaisonIssue = RaisonFin | 'abandon' | 'temps';
 
@@ -32,6 +39,8 @@ export interface ReglagesEnLigne {
   equipes: Record<Bande, EquipeId>;
   /** Temps laissé pour jouer un tour, en secondes (au-delà, la partie est perdue). */
   delaiTour: number;
+  /** Absent des parties ouvertes avant « Mes parties » : elles se jouaient en direct. */
+  mode?: ModeEnLigne;
 }
 
 /** L'état d'une partie, prêt à être stocké : sans la cour, retrouvée par son id. */
@@ -57,6 +66,11 @@ export interface PartieServeur {
   majLe: number;
   /** Le pseudo de chaque joueur, pris au moment où il entre dans la partie. */
   noms?: Partial<Record<Bande, string>>;
+  /**
+   * Chacun son tour : le camp que l'ordi joue désormais, parce que son joueur n'est pas revenu à
+   * temps (DM.3). Il le joue jusqu'à la fin de la partie.
+   */
+  ordi?: Bande | null;
 }
 
 /** Ce qu'un joueur reçoit : la partie vue de son camp. */
@@ -76,6 +90,10 @@ export interface VueJoueur {
   echeance: number | null;
   /** Le pseudo de l'adversaire, s'il en a un. */
   adversaire?: string | null;
+  /** Le camp joué par l'ordi (chacun son tour, joueur pas revenu à temps), sinon `null`. */
+  ordi?: Bande | null;
+  /** Dernier changement de la partie (ms depuis 1970), pour ranger « Mes parties ». */
+  majLe?: number;
 }
 
 /** Le profil d'un joueur : son pseudo et le code à donner à ses amis. */
@@ -128,6 +146,8 @@ export type CodeRefus =
   | 'ami_introuvable'
   | 'soi_meme'
   | 'pas_ami'
+  /** L'ordi joue à ta place : tu n'es pas revenu à temps (chacun son tour). */
+  | 'remplace'
   /** Trop de parties ouvertes qui attendent encore un ami (anti-abus). */
   | 'trop_de_parties'
   /** Le serveur refuse les connexions sans compte (réglage du projet). */

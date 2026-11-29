@@ -53,7 +53,7 @@ import {
   type Cinematique,
   type CinematiqueId,
 } from '../cinematiques';
-import { NB_CONSEILS, prochainConseil, type ConseilId } from '../conseils';
+import { cibleConseil, NB_CONSEILS, prochainConseil, type ConseilId } from '../conseils';
 import { Controleur } from '../controleur';
 import { Ordi } from '../ordi';
 import { ControleurEnLigne } from '../enLigne/controleurEnLigne';
@@ -191,6 +191,8 @@ export class PartieScene extends Phaser.Scene {
   private conseilsVus: Record<Bande, Set<ConseilId>> = { rouge: new Set(), bleu: new Set() };
   /** Dernier tour où chaque joueur a lu un conseil de préparation. */
   private tourDernierConseil: Record<Bande, number> = { rouge: 0, bleu: 0 };
+  /** Le conseil affiché, et l'état de la partie quand il est apparu (DN.1). */
+  private conseilMontre: { id: ConseilId; signature: string } | null = null;
   /** Animations et cinématiques (coupées par les tests automatisés de l'écran). */
   private animations = true;
   /** Un coup vient de finir : on montre son effet avant l'écran « Passe le téléphone ». */
@@ -325,6 +327,7 @@ export class PartieScene extends Phaser.Scene {
     this.conseilsActifs = donnees.conseils && this.tuto === null;
     this.conseilsVus = { rouge: new Set(), bleu: new Set() };
     this.tourDernierConseil = { rouge: 0, bleu: 0 };
+    this.conseilMontre = null;
     this.cinematiques = [];
     this.cinematiqueEnCours = null;
     this.entreDeuxTours = false;
@@ -378,6 +381,8 @@ export class PartieScene extends Phaser.Scene {
 
   /** Partie en ligne : les coups de l'ami arrivent du serveur, le temps du tour s'écoule. */
   private brancherEnLigne(ctrl: ControleurEnLigne): void {
+    // L'ordi remplaçait-il déjà l'ami à la dernière vue montrée ? (`ctrl.vue` est déjà la nouvelle.)
+    let ordiAvant = ctrl.adversaireRemplace;
     ctrl.surChangement = (appliquer, animer) => {
       if (animer) {
         this.departToboggan = null;
@@ -387,6 +392,11 @@ export class PartieScene extends Phaser.Scene {
         this.rafraichir(true);
       }
       if (ctrl.phase === 'fin') ecrirePartieEnCours(null);
+      // Chacun son tour : l'ami n'est pas revenu à temps, l'ordi prend sa place (DM.3).
+      if (!ordiAvant && ctrl.adversaireRemplace) {
+        this.bulleEnLigne(TEXTES.enLigne.ordiArrive(ctrl.vue.adversaire), 4200);
+      }
+      ordiAvant = ctrl.adversaireRemplace;
     };
     ctrl.surErreur = (code) => this.bulleErreur(code);
     const arreter = ctrl.serveur.suivre(ctrl.vue.id, (v) => ctrl.recevoir(v));
@@ -405,21 +415,46 @@ export class PartieScene extends Phaser.Scene {
     const echeance = ctrl.vue.echeance;
     if (ctrl.phase !== 'jeu' || echeance === null) return;
     const restant = Math.max(0, Math.ceil((echeance - Date.now()) / 1000));
+    const correspondance = ctrl.correspondance;
     if (this.texteTemps?.active) {
       this.texteTemps.setText(TEXTES.enLigne.temps(restant));
-      this.texteTemps.setColor(restant <= 15 ? COULEURS.texteRouge : COULEURS.texteSombre);
+      this.texteTemps.setColor(
+        restant <= (correspondance ? 3600 : 15) ? COULEURS.texteRouge : COULEURS.texteSombre,
+      );
     }
     // Le temps du tour est écoulé : on demande au serveur de clore la partie (il vérifie l'heure).
     // Les deux téléphones le font, pour que celui qui a laissé filer son temps le voie aussi.
-    if (restant === 0 && Date.now() - this.reclameLe > 5000) {
+    // Chacun son tour, seul celui qui attend le demande : l'ordi vient jouer pour l'absent.
+    const reclamer = correspondance ? ctrl.tourAdverse && ctrl.vue.ordi == null : true;
+    if (reclamer && restant === 0 && Date.now() - this.reclameLe > 5000) {
       this.reclameLe = Date.now();
       ctrl.reclamer().catch(() => undefined);
     }
   }
 
+  /** Quitter une partie « chacun son tour » pour la liste de ses parties (elle continue). */
+  private boutonMesParties(y: number, largeur = 260): void {
+    this.ajouter(
+      creerBouton(
+        this,
+        LARGEUR / 2,
+        y,
+        `‹ ${TEXTES.enLigne.plusTard}`,
+        () => {
+          const enLigne: EtapeEnLigne = { etape: 'parties' };
+          this.scene.start('enLigne', { ...this.donnees, enLigne });
+        },
+        { largeur, hauteur: largeur < 260 ? 64 : 60, taille: 22, couleur: 0xd7f0c0 },
+      ),
+    );
+  }
+
   /** Un message bref en haut de l'écran (coup refusé, réseau coupé). */
   private bulleErreur(code: string): void {
-    const message = TEXTES.enLigne.erreurs[code] ?? TEXTES.enLigne.erreurs.autre ?? '';
+    this.bulleEnLigne(TEXTES.enLigne.erreurs[code] ?? TEXTES.enLigne.erreurs.autre ?? '');
+  }
+
+  private bulleEnLigne(message: string, duree = 2600): void {
     const t = this.add
       .text(LARGEUR / 2, 170, message, {
         fontFamily: POLICE,
@@ -432,8 +467,8 @@ export class PartieScene extends Phaser.Scene {
         wordWrap: { width: 560 },
       })
       .setOrigin(0.5)
-      .setDepth(50);
-    this.time.delayedCall(2600, () => t.destroy());
+      .setDepth(1100);
+    this.time.delayedCall(duree, () => t.destroy());
   }
 
   /** Redessine tout l'écran à partir de l'état. La fiche ouverte est fermée, sauf demande. */
@@ -479,9 +514,15 @@ export class PartieScene extends Phaser.Scene {
       // y toucher ; un bandeau et un cadre à la couleur d'en face disent que c'est son tour (DL.7).
       this.dessinerRang(this.bandeVue, false, true);
       const attente = this.enLigne
-        ? TEXTES.enLigne.tourAdverse(this.enLigne.vue.adversaire)
+        ? this.enLigne.remplace
+          ? TEXTES.enLigne.ordiToi
+          : this.enLigne.adversaireRemplace
+            ? TEXTES.enLigne.ordiPour(this.enLigne.vue.adversaire)
+            : TEXTES.enLigne.tourAdverse(this.enLigne.vue.adversaire)
         : TEXTES.hud.ordiReflechit;
       this.bandeauTour(attente, this.bandeActive, true);
+      // Chacun son tour : pas besoin d'attendre devant l'écran (DM.4).
+      if (this.enLigne?.correspondance) this.boutonMesParties(RANG.y + 62);
       this.planifierOrdi();
     } else if (this.ctrl.phase === 'jeu' && this.enLigne?.envoi) {
       // Le coup est parti au serveur : on attend son résultat pour le montrer.
@@ -2074,9 +2115,13 @@ export class PartieScene extends Phaser.Scene {
     if (this.ctrl.phase !== 'fin') {
       const b = this.bandeActive;
       const qui = this.enLigne
-        ? b === this.enLigne.bande
-          ? TEXTES.enLigne.aToi
-          : TEXTES.enLigne.auTourAmi(this.enLigne.vue.adversaire)
+        ? this.enLigne.remplace
+          ? TEXTES.enLigne.ordiToi
+          : b === this.enLigne.bande
+            ? TEXTES.enLigne.aToi
+            : this.enLigne.adversaireRemplace
+              ? TEXTES.enLigne.auTourOrdi(this.enLigne.vue.adversaire)
+              : TEXTES.enLigne.auTourAmi(this.enLigne.vue.adversaire)
         : this.ordi
           ? b === this.ordi.humain
             ? TEXTES.hud.tonTour
@@ -3647,10 +3692,14 @@ export class PartieScene extends Phaser.Scene {
     panneau(fondAide, 14, 24, LARGEUR - 28, Math.min(HAUTEUR - 40, y + 90), { rayon: 28 });
     const yBouton = Math.min(HAUTEUR - 50, y + 46);
     const enLigne = this.enLigne && this.ctrl.phase === 'jeu' ? this.enLigne : null;
+    // Chacun son tour : trois boutons côte à côte (Fermer, Mes parties, Abandonner).
+    const trois = enLigne?.correspondance === true;
+    const ecart = trois ? 216 : 150;
+    const largeurB = trois ? 200 : 260;
     this.ajouter(
       creerBouton(
         this,
-        enLigne ? LARGEUR / 2 - 150 : LARGEUR / 2,
+        enLigne ? LARGEUR / 2 - ecart : LARGEUR / 2,
         yBouton,
         A.fermer,
         () => {
@@ -3658,15 +3707,17 @@ export class PartieScene extends Phaser.Scene {
           this.abandonDemande = false;
           this.rafraichir();
         },
-        { largeur: enLigne ? 260 : 300, hauteur: 64, couleur: COULEURS.jaune },
+        { largeur: enLigne ? largeurB : 300, hauteur: 64, couleur: COULEURS.jaune },
       ),
     );
+    // Chacun son tour : quitter la partie sans l'abandonner, elle attend dans « Mes parties ».
+    if (trois) this.boutonMesParties(yBouton, 200);
     // En ligne : abandonner la partie (l'ami gagne). Il faut toucher deux fois.
     if (enLigne) {
       this.ajouter(
         creerBouton(
           this,
-          LARGEUR / 2 + 150,
+          LARGEUR / 2 + ecart,
           yBouton,
           this.abandonDemande ? TEXTES.enLigne.abandonnerSur : TEXTES.enLigne.abandonner,
           () => {
@@ -3680,94 +3731,124 @@ export class PartieScene extends Phaser.Scene {
             enLigne.abandonner().catch(() => this.bulleErreur('reseau'));
             this.rafraichir();
           },
-          { largeur: 260, hauteur: 64, taille: 22, couleur: COULEURS.rouge },
+          { largeur: largeurB, hauteur: 64, taille: trois ? 18 : 22, couleur: COULEURS.rouge },
         ),
       );
     }
   }
 
-  /** Bulle de conseil pour débuter : un seul à la fois, à fermer avant de jouer. */
+  /**
+   * Conseil pour débuter (DN.1) : une bulle posée à côté de ce dont elle parle, qui ne bloque pas
+   * le jeu. Elle s'en va d'elle-même dès que le joueur joue (un coup, un choix), ou d'un toucher.
+   */
   private dessinerConseil(): void {
-    if (!this.conseilsActifs || this.tourOrdi) return;
+    if (!this.conseilsActifs || this.tourOrdi || this.ctrl.phase !== 'jeu') return;
     const bande = this.bandeActive;
     const tour = this.etat.tour;
-    const id = prochainConseil(
-      this.etat,
-      this.ctrl.phase,
-      this.conseilsVus[bande],
-      this.tourDernierConseil[bande] === tour,
-    );
-    if (!id) return;
-    const C = TEXTES.conseils;
-    this.voile(0.45);
-    const x0 = 40;
-    const largeur = LARGEUR - 80;
-    // En bas de l'écran, pour laisser voir la cour dont parle le conseil.
-    const mesure = this.add.text(0, 0, C[id], {
-      fontFamily: POLICE,
-      fontSize: '27px',
-      wordWrap: { width: largeur - 60 },
-      lineSpacing: 6,
-    });
-    const hauteur = 78 + mesure.height + 130;
-    mesure.destroy();
-    const y0 = BAS - hauteur - 24;
-    const corps = this.texte(x0 + 30, y0 + 78, C[id], 27, COULEURS.texteSombre, {
-      wordWrap: { width: largeur - 60 },
-      lineSpacing: 6,
-    });
-    const fond = this.ajouter(this.add.graphics());
-    panneau(fond, x0, y0, largeur, hauteur, { rayon: 28, ombre: 9 });
-    // Bandeau jaune du titre, comme un bout de scotch.
-    forme(fond, contourRect(x0 + 18, y0 + 16, largeur - 36, 48, 14, 23), {
-      remplissage: COULEURS.jaune,
-      trait: 3,
-    });
-    this.dyn.bringToTop(corps);
-    this.texte(
-      x0 + 30,
-      y0 + 24,
-      `${C.titre} · ${TEXTES.bandesTitre[bande]}`,
-      26,
-      COULEURS.texteSombre,
-      {
-        fontStyle: '700',
-      },
-    );
-    const yb = y0 + hauteur - 62;
-    const vu = (): void => {
+    const signature = `${bande}:${tour}:${this.etat.journal.length}:${this.etat.attente ? 1 : 0}`;
+    let montre = this.conseilMontre;
+    // Le joueur a joué depuis : le conseil a servi, il s'en va.
+    if (montre && montre.signature !== signature) montre = this.conseilMontre = null;
+    let nouveau = false;
+    if (!montre) {
+      const id = prochainConseil(
+        this.etat,
+        this.ctrl.phase,
+        this.conseilsVus[bande],
+        this.tourDernierConseil[bande] === tour,
+      );
+      // Le rond « +2 copains » n'est pas là (main pleine, pioche vide) : on en parlera plus tard.
+      if (!id || (id === 'appeler' && this.ctrl.nombreAppel === 0)) return;
       this.conseilsVus[bande].add(id);
       if (this.conseilsVus.rouge.size + this.conseilsVus.bleu.size >= 2 * NB_CONSEILS) tutoPasse();
       if (id !== 'pouvoir') this.tourDernierConseil[bande] = tour;
-    };
-    this.ajouter(
-      creerBouton(
-        this,
-        x0 + largeur * 0.3,
-        yb,
-        C.couper,
-        () => {
-          vu();
-          this.conseilsActifs = false;
-          ecrireConseils(false);
-          this.rafraichir(true);
-        },
-        { largeur: largeur * 0.5 - 20, hauteur: 70, taille: 22 },
-      ),
-    );
-    this.ajouter(
-      creerBouton(
-        this,
-        x0 + largeur * 0.76,
-        yb,
-        C.compris,
-        () => {
-          vu();
-          this.rafraichir(true);
-        },
-        { largeur: largeur * 0.4, hauteur: 70, taille: 28, couleur: COULEURS.jaune },
-      ),
-    );
+      montre = this.conseilMontre = { id, signature };
+      nouveau = true;
+    }
+    const id = montre.id;
+    const C = TEXTES.conseils;
+    const { ancre, dessous } = this.ancreConseil(id, bande);
+    const c = this.bulle(C.titre, C[id], ancre ?? undefined, COULEURS.papier, 440, dessous);
+    let cadre = c.getData('cadre') as Phaser.Geom.Rectangle;
+    // Pendant un choix, la consigne jaune est déjà sur l'îlot : le conseil se met à l'autre bout
+    // de la cour pour ne pas la cacher.
+    const a = this.etat.attente;
+    if (!ancre && a && this.pos(a.effet.ilot).y > (MONTEE + BAS) / 2) {
+      c.y = MONTEE + 140 - cadre.top;
+      cadre = new Phaser.Geom.Rectangle(cadre.x, cadre.y + c.y, cadre.width, cadre.height);
+    }
+    // La croix déborde du coin : la bulle se pousse un peu pour qu'elle reste à l'écran.
+    const deborde = cadre.right + 24 - DROITE;
+    if (deborde > 0) {
+      c.x = -deborde;
+      cadre = new Phaser.Geom.Rectangle(cadre.x - deborde, cadre.y, cadre.width, cadre.height);
+    }
+    // La croix pour fermer, sur le coin de la bulle.
+    const fermer = this.add.container(cadre.right - 6, cadre.top + 6);
+    const rond = this.add.graphics();
+    rond.fillStyle(COULEURS.jaune, 1).fillCircle(0, 0, 22);
+    rond.lineStyle(3, COULEURS.encre, 1).strokeCircle(0, 0, 22);
+    rond.lineBetween(-7, -7, 7, 7).lineBetween(-7, 7, 7, -7);
+    fermer.add(rond);
+    fermer.setSize(56, 56).setInteractive({ useHandCursor: true });
+    fermer.on('pointerup', () => {
+      this.conseilMontre = null;
+      // Fermé à la main : on garde le silence jusqu'au tour suivant.
+      this.tourDernierConseil[bande] = tour;
+      this.rafraichir(true);
+    });
+    c.add(fermer);
+    // « Plus de conseils », en petit sous la bulle (ou dessus quand elle est en bas d'écran).
+    const sous = cadre.bottom + 40 < BAS - 200;
+    const couper = this.texte(
+      cadre.right - 8,
+      sous ? cadre.bottom + 8 : cadre.top - 8,
+      C.couper,
+      19,
+      COULEURS.texteSombre,
+      { fontStyle: '600', stroke: '#fff6e4', strokeThickness: 6 },
+    ).setOrigin(1, sous ? 0 : 1);
+    couper.setInteractive({ useHandCursor: true }).on('pointerup', () => {
+      this.conseilMontre = null;
+      this.conseilsActifs = false;
+      ecrireConseils(false);
+      this.rafraichir(true);
+    });
+    if (nouveau && this.animations) {
+      c.setAlpha(0);
+      couper.setAlpha(0);
+      this.tweens.add({ targets: [c, couper], alpha: 1, duration: 260, delay: 250 });
+    }
+  }
+
+  /** Le point vers lequel pointe la bulle d'un conseil, et si elle va dessous (DN.1). */
+  private ancreConseil(id: ConseilId, bande: Bande): { ancre: Point | null; dessous: boolean } {
+    const cible = cibleConseil(this.etat, id, bande);
+    if (!cible) return { ancre: null, dessous: false };
+    switch (cible.type) {
+      case 'appel':
+        return { ancre: { x: CENTRE_APPEL.x, y: CENTRE_APPEL.y - 54 }, dessous: false };
+      case 'allee': {
+        const a = this.pos(cible.de);
+        const b = this.pos(cible.vers);
+        return { ancre: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 8 }, dessous: false };
+      }
+      case 'gouter': {
+        const p = this.positionGouter(cible.region);
+        return { ancre: { x: p.x, y: p.y - 40 }, dessous: false };
+      }
+      case 'surveillante': {
+        const p = this.positionSurveillante(cible.region);
+        return { ancre: { x: p.x, y: p.y - 70 }, dessous: false };
+      }
+      case 'noeud': {
+        const p = this.pos(cible.id);
+        const r = this.cour.noeuds[cible.id]?.type === 'cabane' ? 76 : RAYON_ILOT;
+        // Une cabane en haut de l'écran : la bulle se met dessous pour rester visible.
+        const dessous = p.y - r - 200 < MONTEE + 130;
+        return { ancre: { x: p.x, y: dessous ? p.y + r : p.y - r }, dessous };
+      }
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -5417,7 +5498,8 @@ export class PartieScene extends Phaser.Scene {
     } catch {
       ami = undefined;
     }
-    const enLigne: EtapeEnLigne = ami ? { etape: 'hote', ami } : { etape: 'menu' };
+    const mode = this.enLigne?.vue.reglages.mode ?? 'direct';
+    const enLigne: EtapeEnLigne = ami ? { etape: 'hote', ami, mode } : { etape: 'menu' };
     this.scene.start(ami ? 'choix' : 'enLigne', { ...this.donnees, enLigne });
   }
 

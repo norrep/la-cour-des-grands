@@ -31,6 +31,13 @@ export const FICHIERS_SONS: Partial<Record<SonId, string>> = {
   grandsFreres: avecVersion('sons/grand-frere.mp3'),
   sifflet: avecVersion('sons/sifflet.mp3'),
   passe: avecVersion('sons/passe.mp3'),
+  // Sons choisis par Clément dans les packs Kenney (CC0), DF.41.
+  bouton: avecVersion('sons/bouton.mp3'),
+  prise: avecVersion('sons/prise.mp3'),
+  pioche: avecVersion('sons/pioche.mp3'),
+  glissade: avecVersion('sons/glissade.mp3'),
+  cpe: avecVersion('sons/puni.mp3'),
+  pendule: avecVersion('sons/pendule.mp3'),
 };
 
 /** Bruitages provisoires : suites de notes (fréquence en Hz, durée en s), forme d'onde. */

@@ -65,9 +65,24 @@ export class ControleurEnLigne extends Controleur {
     return this.miroir ? retournerIssue(this.vue.issue) : this.vue.issue;
   }
 
-  /** Est-ce à l'adversaire de jouer ? */
+  /** Chacun son tour (DM.1) : on peut quitter la partie et revenir plus tard. */
+  get correspondance(): boolean {
+    return this.vue.reglages.mode === 'correspondance';
+  }
+
+  /** L'ordi joue à la place de ce joueur : il n'est pas revenu à temps (DM.3). */
+  get remplace(): boolean {
+    return this.vue.ordi != null && this.vue.ordi === this.vue.bande;
+  }
+
+  /** L'ordi joue à la place de l'adversaire. */
+  get adversaireRemplace(): boolean {
+    return this.vue.ordi != null && this.vue.ordi !== this.vue.bande;
+  }
+
+  /** Est-ce à l'adversaire de jouer ? (Toujours, pour un joueur que l'ordi remplace.) */
   get tourAdverse(): boolean {
-    return this.phase === 'jeu' && this.etat.courant !== this.bande;
+    return this.phase === 'jeu' && (this.etat.courant !== this.bande || this.remplace);
   }
 
   private prendre(vue: VueJoueur): boolean {
@@ -83,6 +98,7 @@ export class ControleurEnLigne extends Controleur {
 
   override jouer(action: Action): boolean {
     if (this.phase !== 'jeu' || this.envoi || this.etat.courant !== this.bande) return false;
+    if (this.remplace) return false;
     let local;
     try {
       local = jouer(this.etat, action);

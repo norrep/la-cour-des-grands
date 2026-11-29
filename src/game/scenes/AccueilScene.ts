@@ -40,7 +40,7 @@ import { tenuesPour } from '../../data/equipes';
 import { DuoAccueil } from '../ui/duoAccueil';
 import { normaliserCode } from '../../reseau/codes';
 import type { EtapeEnLigne } from '../enLigne/etapes';
-import { codeDeLAdresse, jeuEnLigneDisponible } from '../enLigne/session';
+import { codeDeLAdresse, jeuEnLigneDisponible, partiesATonTour } from '../enLigne/session';
 
 export interface DonneesPartie {
   equipements: boolean;
@@ -329,7 +329,44 @@ export class AccueilScene extends Phaser.Scene {
         () => this.scene.start('enLigne', this.donneesEnLigne({ etape: 'menu' })),
         { largeur: l, hauteur: 92, taille: 24, couleur: COULEURS.ilot },
       );
+      void this.repereATonTour(cx + l + 7 - 14, 912 - 46 + 4);
     }
+  }
+
+  /**
+   * Une pastille rouge sur « Avec un ami en ligne » : le nombre de parties où c'est à toi de jouer,
+   * et d'invitations qui t'attendent (DM.5). En attendant les notifications de l'appli.
+   */
+  private async repereATonTour(x: number, y: number): Promise<void> {
+    const n = await partiesATonTour().catch(() => 0);
+    if (n <= 0 || !this.scene.isActive()) return;
+    const g = this.add.graphics();
+    forme(g, contourRect(-26, -26, 52, 52, 26, 5, 1.5), {
+      remplissage: 0xff5a4e,
+      trait: 4,
+      ombre: 4,
+    });
+    const t = this.add
+      .text(0, -1, n > 9 ? '9+' : String(n), {
+        fontFamily: POLICE_TITRE,
+        fontSize: '28px',
+        color: '#ffffff',
+        fontStyle: '700',
+        stroke: COULEURS.texteSombre,
+        strokeThickness: 5,
+      })
+      .setOrigin(0.5);
+    const pastille = this.add.container(x, y, [g, t]).setDepth(5).setScale(0);
+    this.tweens.add({ targets: pastille, scale: 1, duration: 320, ease: 'Back.easeOut' });
+    this.tweens.add({
+      targets: pastille,
+      angle: { from: -8, to: 8 },
+      duration: 700,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+      delay: 320,
+    });
   }
 
   private donneesEnLigne(enLigne: EtapeEnLigne): DonneesPartie {

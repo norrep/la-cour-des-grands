@@ -5,3 +5,4 @@ export * from './codes';
 export * from './client';
 export * from './miroir';
 export * from './amis';
+export * from './mesParties';
