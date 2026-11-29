@@ -4,7 +4,7 @@
  * - cour du premier jour : deux pigeons perchés sur le bord du bandeau du haut (le préau est caché
  *   dessous sur un téléphone), qui s'envolent quand on les touche ou quand un plaquage fait du
  *   bruit, et reviennent se poser un peu plus tard ;
- * - piscine : un ballon de plage posé au coin de la margelle, qui roule un peu quand on le touche
+ * - piscine : un ballon de plage posé sur la margelle de droite, qui roule un peu quand on le touche
  *   (ou au plaquage), puis revient doucement à sa place ;
  * - camp scout : un écureuil assis sur une souche, qui regarde autour de lui et file quand on le
  *   touche (ou au plaquage), puis revient.
@@ -346,9 +346,11 @@ function ecureuil(scene: Phaser.Scene, decor: Phaser.GameObjects.Image): Ambianc
 
 function ballonDePlage(scene: Phaser.Scene): Ambiance {
   const R = 26;
-  // Sur la margelle du bas, entre l'escalier et le coin (même calcul que `decorPiscine`).
-  const coin = { x: versEcran(1.03, 0).x, y: 1064 + DESCENTE };
-  const place = { x: coin.x - 198, y: coin.y - 22 };
+  // Sur la margelle de droite, au tiers de la hauteur : un côté du bassin, chez personne
+  // (même calcul du bassin que `decorPiscine`).
+  const haut = 92 + MONTEE;
+  const bas = 1064 + DESCENTE;
+  const place = { x: versEcran(1.03, 0).x - 11, y: haut + (bas - haut) * 0.34 };
   const ombre = scene.add.ellipse(place.x, place.y + R - 2, R * 1.8, 12, ENCRE, 0.22);
   const g = scene.add.graphics();
   // Six quartiers de couleur, un rond blanc au milieu, le tout cerclé d'encre.
@@ -375,44 +377,45 @@ function ballonDePlage(scene: Phaser.Scene): Ambiance {
 
   let etat: 'pose' | 'roule' | 'retour' = 'pose';
   let t0 = 0;
-  let depart = place.x;
+  let depart = place.y;
   const ALLER = 120;
   const pousser = (t: number): void => {
     if (etat === 'roule') return;
     etat = 'roule';
     t0 = t;
-    depart = ballon.x;
+    depart = ballon.y;
   };
   ballon.on('pointerdown', () => pousser(scene.time.now));
 
-  const placer = (x: number, saut = 0): void => {
-    ballon.setPosition(x, place.y - saut);
+  // Il roule le long du bord, vers le bas : `y` est sa position sur la margelle.
+  const placer = (y: number, saut = 0): void => {
+    ballon.setPosition(place.x, y - saut);
     // Il roule sans glisser : l'angle suit la distance parcourue.
-    g.setRotation((x - place.x) / R);
-    ombre.setPosition(x, place.y + R - 2).setScale(1 - saut / 60);
+    g.setRotation(-(y - place.y) / R);
+    ombre.setPosition(place.x, y + R - 2).setScale(1 - saut / 60);
   };
   const animer = (t: number): void => {
     if (!ballon.active) return;
     const dt = t - t0;
     if (etat === 'pose') {
       // Il se balance à peine, comme poussé par un courant d'air.
-      placer(place.x + Math.sin(t / 700) * 1.5);
+      placer(place.y + Math.sin(t / 700) * 1.5);
     } else if (etat === 'roule') {
-      // Un petit bond, puis il roule vers la gauche en ralentissant.
+      // Un petit bond, puis il roule le long du bord en ralentissant.
       const u = Math.min(1, dt / 900);
       const e = 1 - Math.pow(1 - u, 3);
       const saut = u < 0.3 ? Math.sin((u / 0.3) * Math.PI) * 18 : 0;
-      placer(depart + (place.x - ALLER - depart) * e, saut);
+      placer(depart + (place.y + ALLER - depart) * e, saut);
       if (dt > 2600) {
         etat = 'retour';
         t0 = t;
-        depart = ballon.x;
+        depart = ballon.y;
       }
     } else {
       // Il revient tout doucement à sa place.
       const u = Math.min(1, dt / 1800);
       const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
-      placer(depart + (place.x - depart) * e);
+      placer(depart + (place.y - depart) * e);
       if (u >= 1) etat = 'pose';
     }
   };
