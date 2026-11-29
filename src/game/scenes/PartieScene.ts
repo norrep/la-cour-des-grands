@@ -724,12 +724,17 @@ export class PartieScene extends Phaser.Scene {
   }
 
   /**
-   * L'ordi « tient » son élève (DX.10) : il sort de sa pioche en ballottant au bout d'une main
+   * L'ordi « tient » son élève (DX.10) : il sort de sa main en ballottant au bout d'une main
    * invisible, hésite un instant au-dessus de la cour, puis va se poser sur l'îlot choisi. On
    * voit ce que l'ordi joue avant que ça arrive.
    */
   private ordiTientEleve(el: Eleve, cible: string, suite: () => void): void {
-    const depart = positionLieu(this.cour, el.bande, 'portail');
+    // Il part de la main de l'ordi : son petit paquet de cartes à côté de sa cabane
+    // (`dessinerRangAdverse`), à défaut de sa pioche.
+    const cabane = this.cour.cabanes[el.bande][0];
+    const depart = cabane
+      ? { x: this.pos(cabane).x + 106, y: this.pos(cabane).y + (el.bande === 'rouge' ? -20 : 0) }
+      : positionLieu(this.cour, el.bande, 'portail');
     const arrivee = this.pos(cible);
     // Le doigt invisible : l'élève pend au-dessus, son milieu vise l'îlot (comme pour le joueur).
     const doigt = { x: depart.x, y: depart.y + VISEE };
