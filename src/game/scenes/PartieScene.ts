@@ -53,7 +53,7 @@ import {
   type Cinematique,
   type CinematiqueId,
 } from '../cinematiques';
-import { NB_CONSEILS, prochainConseil, type ConseilId } from '../conseils';
+import { cibleConseil, NB_CONSEILS, prochainConseil, type ConseilId } from '../conseils';
 import { Controleur } from '../controleur';
 import { Ordi } from '../ordi';
 import { ControleurEnLigne } from '../enLigne/controleurEnLigne';
@@ -195,6 +195,8 @@ export class PartieScene extends Phaser.Scene {
   private conseilsVus: Record<Bande, Set<ConseilId>> = { rouge: new Set(), bleu: new Set() };
   /** Dernier tour où chaque joueur a lu un conseil de préparation. */
   private tourDernierConseil: Record<Bande, number> = { rouge: 0, bleu: 0 };
+  /** Le conseil affiché, et l'état de la partie quand il est apparu (DN.1). */
+  private conseilMontre: { id: ConseilId; signature: string } | null = null;
   /** Animations et cinématiques (coupées par les tests automatisés de l'écran). */
   private animations = true;
   /** Un coup vient de finir : on montre son effet avant l'écran « Passe le téléphone ». */
@@ -337,6 +339,7 @@ export class PartieScene extends Phaser.Scene {
     this.conseilsActifs = donnees.conseils && this.tuto === null;
     this.conseilsVus = { rouge: new Set(), bleu: new Set() };
     this.tourDernierConseil = { rouge: 0, bleu: 0 };
+    this.conseilMontre = null;
     this.cinematiques = [];
     this.cinematiqueEnCours = null;
     this.entreDeuxTours = false;
@@ -2933,16 +2936,11 @@ export class PartieScene extends Phaser.Scene {
     const avant = this.rangAvant?.bande === bande ? this.rangAvant : null;
     const portailBande = positionLieu(this.cour, bande, 'portail');
     let nouveaux = 0;
-    // Distribution ou main qui remonte : une seule fois, au premier dessin du rang qui suit. Sous
-    // un conseil, elle attend qu'on l'ait fermé, pour qu'on la voie.
-    const reporter =
-      this.animations && (this.distribuer || this.leverMain) && this.conseilAMontrer() !== null;
-    const distribuer = this.distribuer && this.animations && !reporter;
-    const lever = !distribuer && this.leverMain && this.animations && !auRepos && !reporter;
-    if (!reporter) {
-      this.distribuer = false;
-      this.leverMain = false;
-    }
+    // Distribution ou main qui remonte : une seule fois, au premier dessin du rang qui suit.
+    const distribuer = this.distribuer && this.animations;
+    const lever = !distribuer && this.leverMain && this.animations && !auRepos;
+    this.distribuer = false;
+    this.leverMain = false;
     if (distribuer && j.rang.length > 0) jouerSon('pioche');
     j.rang.forEach((el, i) => {
       const malade = j.infirmerie.includes(el.id);
@@ -3001,10 +2999,6 @@ export class PartieScene extends Phaser.Scene {
             });
           },
         });
-      } else if (reporter) {
-        // En attendant la fin du conseil : main pas encore donnée, ou encore rangée.
-        if (this.distribuer) carte.setAlpha(0);
-        else if (!auRepos) carte.setY(carte.y + DESCENTE_REPOS).setAlpha(0.6);
       } else if (distribuer) {
         this.distribuerCarte(carte, i, portailBande);
       } else if (lever) {
@@ -3964,94 +3958,118 @@ export class PartieScene extends Phaser.Scene {
     }
   }
 
-  /** Bulle de conseil pour débuter : un seul à la fois, à fermer avant de jouer. */
-  /** Le conseil qui va s'afficher par-dessus la cour, s'il y en a un. */
-  private conseilAMontrer(): ReturnType<typeof prochainConseil> {
-    if (!this.conseilsActifs || this.tourOrdi || this.aideOuverte) return null;
-    const bande = this.bandeActive;
-    return prochainConseil(
-      this.etat,
-      this.ctrl.phase,
-      this.conseilsVus[bande],
-      this.tourDernierConseil[bande] === this.etat.tour,
-    );
-  }
-
+  /**
+   * Conseil pour débuter (DN.1) : une bulle posée à côté de ce dont elle parle, qui ne bloque pas
+   * le jeu. Elle s'en va d'elle-même dès que le joueur joue (un coup, un choix), ou d'un toucher.
+   */
   private dessinerConseil(): void {
-    const id = this.conseilAMontrer();
-    if (!id) return;
+    if (!this.conseilsActifs || this.tourOrdi || this.ctrl.phase !== 'jeu') return;
     const bande = this.bandeActive;
     const tour = this.etat.tour;
-    const C = TEXTES.conseils;
-    this.voile(0.45);
-    const x0 = 40;
-    const largeur = LARGEUR - 80;
-    // En bas de l'écran, pour laisser voir la cour dont parle le conseil.
-    const mesure = this.add.text(0, 0, C[id], {
-      fontFamily: POLICE,
-      fontSize: '27px',
-      wordWrap: { width: largeur - 60 },
-      lineSpacing: 6,
-    });
-    const hauteur = 78 + mesure.height + 130;
-    mesure.destroy();
-    const y0 = BAS - hauteur - 24;
-    const corps = this.texte(x0 + 30, y0 + 78, C[id], 27, COULEURS.texteSombre, {
-      wordWrap: { width: largeur - 60 },
-      lineSpacing: 6,
-    });
-    const fond = this.ajouter(this.add.graphics());
-    panneau(fond, x0, y0, largeur, hauteur, { rayon: 28, ombre: 9 });
-    // Bandeau jaune du titre, comme un bout de scotch.
-    forme(fond, contourRect(x0 + 18, y0 + 16, largeur - 36, 48, 14, 23), {
-      remplissage: COULEURS.jaune,
-      trait: 3,
-    });
-    this.dyn.bringToTop(corps);
-    this.texte(
-      x0 + 30,
-      y0 + 24,
-      `${C.titre} · ${TEXTES.bandesTitre[bande]}`,
-      26,
-      COULEURS.texteSombre,
-      {
-        fontStyle: '700',
-      },
-    );
-    const yb = y0 + hauteur - 62;
-    const vu = (): void => {
+    const signature = `${bande}:${tour}:${this.etat.journal.length}:${this.etat.attente ? 1 : 0}`;
+    let montre = this.conseilMontre;
+    // Le joueur a joué depuis : le conseil a servi, il s'en va.
+    if (montre && montre.signature !== signature) montre = this.conseilMontre = null;
+    let nouveau = false;
+    if (!montre) {
+      const id = prochainConseil(
+        this.etat,
+        this.ctrl.phase,
+        this.conseilsVus[bande],
+        this.tourDernierConseil[bande] === tour,
+      );
+      // Le rond « +2 copains » n'est pas là (main pleine, pioche vide) : on en parlera plus tard.
+      if (!id || (id === 'appeler' && this.ctrl.nombreAppel === 0)) return;
       this.conseilsVus[bande].add(id);
       if (this.conseilsVus.rouge.size + this.conseilsVus.bleu.size >= 2 * NB_CONSEILS) tutoPasse();
       if (id !== 'pouvoir') this.tourDernierConseil[bande] = tour;
-    };
-    this.ajouter(
-      creerBouton(
-        this,
-        x0 + largeur * 0.3,
-        yb,
-        C.couper,
-        () => {
-          vu();
-          this.conseilsActifs = false;
-          ecrireConseils(false);
-          this.rafraichir(true);
-        },
-        { largeur: largeur * 0.5 - 20, hauteur: 70, taille: 22 },
-      ),
-    );
-    this.ajouter(
-      creerBouton(
-        this,
-        x0 + largeur * 0.76,
-        yb,
-        C.compris,
-        () => {
-          vu();
-          this.rafraichir(true);
-        },
-        { largeur: largeur * 0.4, hauteur: 70, taille: 28, couleur: COULEURS.jaune },
-      ),
-    );
+      montre = this.conseilMontre = { id, signature };
+      nouveau = true;
+    }
+    const id = montre.id;
+    const C = TEXTES.conseils;
+    const { ancre, dessous } = this.ancreConseil(id, bande);
+    const c = this.bulle(C.titre, C[id], ancre ?? undefined, COULEURS.papier, 440, dessous);
+    let cadre = c.getData('cadre') as Phaser.Geom.Rectangle;
+    // Pendant un choix, la consigne jaune est déjà sur l'îlot : le conseil se met à l'autre bout
+    // de la cour pour ne pas la cacher.
+    const a = this.etat.attente;
+    if (!ancre && a && this.pos(a.effet.ilot).y > (MONTEE + BAS) / 2) {
+      c.y = MONTEE + 140 - cadre.top;
+      cadre = new Phaser.Geom.Rectangle(cadre.x, cadre.y + c.y, cadre.width, cadre.height);
+    }
+    // La croix déborde du coin : la bulle se pousse un peu pour qu'elle reste à l'écran.
+    const deborde = cadre.right + 24 - DROITE;
+    if (deborde > 0) {
+      c.x = -deborde;
+      cadre = new Phaser.Geom.Rectangle(cadre.x - deborde, cadre.y, cadre.width, cadre.height);
+    }
+    // La croix pour fermer, sur le coin de la bulle.
+    const fermer = this.add.container(cadre.right - 6, cadre.top + 6);
+    const rond = this.add.graphics();
+    rond.fillStyle(COULEURS.jaune, 1).fillCircle(0, 0, 22);
+    rond.lineStyle(3, COULEURS.encre, 1).strokeCircle(0, 0, 22);
+    rond.lineBetween(-7, -7, 7, 7).lineBetween(-7, 7, 7, -7);
+    fermer.add(rond);
+    fermer.setSize(56, 56).setInteractive({ useHandCursor: true });
+    fermer.on('pointerup', () => {
+      this.conseilMontre = null;
+      // Fermé à la main : on garde le silence jusqu'au tour suivant.
+      this.tourDernierConseil[bande] = tour;
+      this.rafraichir(true);
+    });
+    c.add(fermer);
+    // « Plus de conseils », en petit sous la bulle (ou dessus quand elle est en bas d'écran).
+    const sous = cadre.bottom + 40 < BAS - 200;
+    const couper = this.texte(
+      cadre.right - 8,
+      sous ? cadre.bottom + 8 : cadre.top - 8,
+      C.couper,
+      19,
+      COULEURS.texteSombre,
+      { fontStyle: '600', stroke: '#fff6e4', strokeThickness: 6 },
+    ).setOrigin(1, sous ? 0 : 1);
+    couper.setInteractive({ useHandCursor: true }).on('pointerup', () => {
+      this.conseilMontre = null;
+      this.conseilsActifs = false;
+      ecrireConseils(false);
+      this.rafraichir(true);
+    });
+    if (nouveau && this.animations) {
+      c.setAlpha(0);
+      couper.setAlpha(0);
+      this.tweens.add({ targets: [c, couper], alpha: 1, duration: 260, delay: 250 });
+    }
+  }
+
+  /** Le point vers lequel pointe la bulle d'un conseil, et si elle va dessous (DN.1). */
+  private ancreConseil(id: ConseilId, bande: Bande): { ancre: Point | null; dessous: boolean } {
+    const cible = cibleConseil(this.etat, id, bande);
+    if (!cible) return { ancre: null, dessous: false };
+    switch (cible.type) {
+      case 'appel':
+        return { ancre: { x: CENTRE_APPEL.x, y: CENTRE_APPEL.y - 54 }, dessous: false };
+      case 'allee': {
+        const a = this.pos(cible.de);
+        const b = this.pos(cible.vers);
+        return { ancre: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 8 }, dessous: false };
+      }
+      case 'gouter': {
+        const p = this.positionGouter(cible.region);
+        return { ancre: { x: p.x, y: p.y - 40 }, dessous: false };
+      }
+      case 'surveillante': {
+        const p = this.positionSurveillante(cible.region);
+        return { ancre: { x: p.x, y: p.y - 70 }, dessous: false };
+      }
+      case 'noeud': {
+        const p = this.pos(cible.id);
+        const r = this.cour.noeuds[cible.id]?.type === 'cabane' ? 76 : RAYON_ILOT;
+        // Une cabane en haut de l'écran : la bulle se met dessous pour rester visible.
+        const dessous = p.y - r - 200 < MONTEE + 130;
+        return { ancre: { x: p.x, y: dessous ? p.y + r : p.y - r }, dessous };
+      }
+    }
   }
 
   // -------------------------------------------------------------------------
