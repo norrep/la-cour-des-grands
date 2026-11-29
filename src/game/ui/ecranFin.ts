@@ -143,6 +143,11 @@ export function animerHumeur(
       p.brasG = -0.05 - soupir * 0.25;
       p.brasD = 0.05 + soupir * 0.25;
       p.rebond = 0.01 - soupir * 0.02 + tasse * 0.01;
+      // Un ver plie tout son corps : à peine penché, sinon son visage s'écrase.
+      if (acteur.mou) {
+        p.tete *= 0.3;
+        p.tronc *= 0.5;
+      }
     }
     acteur.poser(p);
   };
@@ -253,7 +258,7 @@ function acteurs(
 ): Phaser.GameObjects.Container[] {
   const skin = skinActif();
   return roles.map((r, i) => {
-    const a = skin.acteur(scene, bande, r.role, r.taille);
+    const a = skin.acteur(scene, bande, r.role, r.taille, humeur === 'boude');
     const ombre = scene.add.ellipse(0, 0, a.hauteur * 0.5, a.hauteur * 0.09, COULEURS.encre, 0.25);
     const c = scene.add.container(r.x, r.y, [ombre, a.objet]);
     animerHumeur(scene, a, humeur, i * 0.37);
