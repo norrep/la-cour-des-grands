@@ -50,18 +50,26 @@ const RIG_CHEFTAINE: Rig = {
   },
 };
 
-const ILOTS: Record<CarteId, string[]> = {
-  'cour-premier-jour': [],
-  piscine: ['douches', 'plongeoir', 'beignet', 'matelas', 'bouee', 'canard', 'echelle', 'bord'],
-  'camp-scout': [
-    'hamac',
-    'tasDeBois',
-    'tyrolienne',
-    'feuDeCamp',
-    'echelleDeCorde',
-    'source',
-    'totem',
-  ],
+/**
+ * Îlots illustrés de chaque carte : seuls ceux qui portent une règle spéciale ont leur dessin
+ * (demande de Clément, DG.22). Clé `decor` de l'îlot → nom du dessin dans `cartes/<carte>/`.
+ * Piscine : les bouées dérivent avec le courant ; les autres îlots sont un simple bord de bassin.
+ * Camp scout : la tyrolienne et l'échelle de corde portent les sentiers à sens unique ; les autres
+ * îlots restent des touffes d'herbe.
+ */
+const ILOTS: Record<CarteId, Record<string, string>> = {
+  'cour-premier-jour': {},
+  piscine: {
+    beignet: 'beignet',
+    matelas: 'matelas',
+    bouee: 'bouee',
+    canard: 'canard',
+    douches: 'bord',
+    plongeoir: 'bord',
+    echelle: 'bord',
+    bord: 'bord',
+  },
+  'camp-scout': { tyrolienne: 'tyrolienne', echelleDeCorde: 'echelleDeCorde' },
 };
 
 const cle = (carte: CarteId, piece: string): string => `carte-${carte}-${piece}`;
@@ -76,7 +84,7 @@ export function visuelCarte(carte: CarteId): VisuelCarte {
   }
   return {
     decor: cle(carte, 'decor'),
-    ilots: Object.fromEntries(ILOTS[carte].map((n) => [n, cle(carte, n)])),
+    ilots: Object.fromEntries(Object.entries(ILOTS[carte]).map(([d, n]) => [d, cle(carte, n)])),
     cabane: { image: cle(carte, 'cabane'), murs: cle(carte, 'cabane-murs') },
     surveillant: {
       texture: cle(carte, 'surveillant'),
@@ -101,7 +109,7 @@ function fichiers(carte: CarteId): Record<string, string> {
     [cle(carte, 'surveillant')]:
       `skins/dodu/${carte === 'piscine' ? 'maitre-nageur' : 'cheftaine'}.png`,
   };
-  for (const n of ILOTS[carte]) f[cle(carte, n)] = `cartes/${carte}/${n}.png`;
+  for (const n of Object.values(ILOTS[carte])) f[cle(carte, n)] = `cartes/${carte}/${n}.png`;
   return f;
 }
 
