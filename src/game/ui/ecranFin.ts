@@ -133,12 +133,21 @@ export function animerHumeur(
       p.tete = Math.sin(t * 5.2) * 0.12;
       p.tronc = Math.sin(t * 2.6) * 0.06;
     } else {
-      p.tete = 0.32 + Math.sin(t * 1.3) * 0.04;
-      p.tronc = 0.08;
-      p.brasG = -0.12;
-      p.brasD = 0.1;
-      p.rebond = 0.02 + Math.sin(t * 1.3) * 0.01;
-      p.regard = -1;
+      // Tête basse, dos rond, bras ballants ; un gros soupir revient toutes les 3 secondes
+      // (les épaules montent, puis tout retombe un peu plus bas).
+      const cycle = (t % 3.2) / 3.2;
+      const soupir = cycle < 0.25 ? Math.sin((cycle / 0.25) * Math.PI) : 0;
+      const tasse = cycle >= 0.25 && cycle < 0.6 ? Math.sin(((cycle - 0.25) / 0.35) * Math.PI) : 0;
+      p.tete = 0.45 + Math.sin(t * 1.1) * 0.05 - soupir * 0.25 + tasse * 0.08;
+      p.tronc = 0.12 + Math.sin(t * 0.7) * 0.03;
+      p.brasG = -0.05 - soupir * 0.25;
+      p.brasD = 0.05 + soupir * 0.25;
+      p.rebond = 0.01 - soupir * 0.02 + tasse * 0.01;
+      // Un ver plie tout son corps : à peine penché, sinon son visage s'écrase.
+      if (acteur.mou) {
+        p.tete *= 0.3;
+        p.tronc *= 0.5;
+      }
     }
     acteur.poser(p);
   };
@@ -249,7 +258,7 @@ function acteurs(
 ): Phaser.GameObjects.Container[] {
   const skin = skinActif();
   return roles.map((r, i) => {
-    const a = skin.acteur(scene, bande, r.role, r.taille);
+    const a = skin.acteur(scene, bande, r.role, r.taille, humeur === 'boude');
     const ombre = scene.add.ellipse(0, 0, a.hauteur * 0.5, a.hauteur * 0.09, COULEURS.encre, 0.25);
     const c = scene.add.container(r.x, r.y, [ombre, a.objet]);
     animerHumeur(scene, a, humeur, i * 0.37);
@@ -303,8 +312,9 @@ export function ecranFin(
       scene,
       vedette,
       [
-        { role: 'petit', x: cx - 150, y: 680, taille: 160 },
-        { role: 'grand', x: cx + 90, y: 700, taille: 180 },
+        // Même taille (même échelle) pour les deux : le trait a la même épaisseur (DG.24).
+        { role: 'petit', x: cx - 150, y: 680, taille: 170 },
+        { role: 'grand', x: cx + 90, y: 700, taille: 170 },
       ],
       perdu ? 'boude' : 'fete',
     ),

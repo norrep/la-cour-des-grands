@@ -56,6 +56,9 @@ function rig(bande: Bande, role: RoleId): Rig {
 }
 
 /** Les images des élèves d'une équipe. */
+/** Rôles qui ont un visage triste (`scripts/visages-tristes.py`) : ceux de l'écran de fin. */
+const ROLES_TRISTES: RoleId[] = ['petit', 'grand'];
+
 export function texturesEquipe(tenue: TenueId): TextureSkin[] {
   const prefixe = TENUES[tenue].prefixe;
   // Un ver n'a que son corps entier ; les autres, leur planche de pièces.
@@ -63,10 +66,17 @@ export function texturesEquipe(tenue: TenueId): TextureSkin[] {
   // Le rôle signature du clan qui porte cette tenue (DS.1), au numéro doré (DS.5).
   const clan = Object.values(EQUIPES).find((e) => e.tenue === tenue || e.miroir === tenue);
   const roles: RoleId[] = [...ROLES.map((r) => r.id), ...(clan?.signature ? [clan.signature] : [])];
-  return roles.map((id) => ({
-    cle: `dodu-${prefixe}-${id}${suffixe}`,
-    url: `skins/dodu/${prefixe}-${id}${suffixe}.png`,
-  }));
+  return [
+    ...roles.map((id) => ({
+      cle: `dodu-${prefixe}-${id}${suffixe}`,
+      url: `skins/dodu/${prefixe}-${id}${suffixe}.png`,
+    })),
+    // Visages tristes du Petit et du Grand, pour l'écran « PERDU… » (DW.9).
+    ...ROLES_TRISTES.map((id) => ({
+      cle: `dodu-${prefixe}-${id}-triste${suffixe}`,
+      url: `skins/dodu/${prefixe}-${id}-triste${suffixe}.png`,
+    })),
+  ];
 }
 
 /** Au chargement, les Écoliers (rouges, et bleus pour le miroir) ; les autres équipes sont chargées une fois choisies. */
@@ -210,15 +220,22 @@ export const SKIN_CARTOON: Skin = {
     else animerMarionnette(scene, m as Marionnette, eleve, { caractere: role });
     return eleve;
   },
-  acteur(scene, bande, role, taille): Acteur {
+  acteur(scene, bande, role, taille, triste = false): Acteur {
+    // Le visage triste n'est qu'une copie de la texture où la tête change : mêmes attaches.
+    const t = triste && ROLES_TRISTES.includes(role) ? '-triste' : '';
+    const ok = (c: string) => (scene.textures.exists(c) ? c : c.replace('-triste', ''));
     if (estVer(bande)) {
-      const v = new Ver(scene, cleCorps(bande, role), (HAUTEUR_REF * taille) / PIXELS_REF);
+      const v = new Ver(
+        scene,
+        ok(`${cle(bande, role)}${t}-corps`),
+        (HAUTEUR_REF * taille) / PIXELS_REF,
+      );
       const objet = scene.add.container(0, 0, [v.racine]);
-      return { objet, hauteur: v.hauteur, poser: (p) => v.poser(p) };
+      return { objet, hauteur: v.hauteur, poser: (p) => v.poser(p), mou: true };
     }
     const m = new Marionnette(
       scene,
-      cle(bande, role),
+      ok(`${cle(bande, role)}${t}`),
       rig(bande, role),
       (HAUTEUR_REF * taille) / PIXELS_REF,
     );

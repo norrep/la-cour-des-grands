@@ -61,6 +61,8 @@ export interface Acteur {
   /** Hauteur de l'élève à l'écran, des pieds au haut de la tête. */
   readonly hauteur: number;
   poser(p: PoseMarionnette): void;
+  /** Corps d'un seul morceau (ver) : il se plie tout entier, une tête trop penchée l'écrase. */
+  readonly mou?: boolean;
 }
 
 export interface Skin {
@@ -100,8 +102,11 @@ export interface Skin {
     role: RoleId,
     diametre: number,
   ): Phaser.GameObjects.Container;
-  /** L'élève entier, sans badge, animé par l'appelant. `taille` comme pour `eleve`. */
-  acteur(scene: Phaser.Scene, bande: Bande, role: RoleId, taille: number): Acteur;
+  /**
+   * L'élève entier, sans badge, animé par l'appelant. `taille` comme pour `eleve`. `triste` : le
+   * visage triste de l'écran « PERDU… » (DW.9), quand le skin en a un pour ce rôle.
+   */
+  acteur(scene: Phaser.Scene, bande: Bande, role: RoleId, taille: number, triste?: boolean): Acteur;
   /** Le dessin de l'élève qu'on tient pendant qu'on le glisse (le seul où il est entier). */
   pantin(scene: Phaser.Scene, eleve: Eleve): RenduPantin;
   /**
